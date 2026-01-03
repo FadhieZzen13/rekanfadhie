@@ -1,0 +1,263 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Neo-Brutalism Color Palette */
+    --background: 0 0% 100%;
+    --foreground: 0 0% 0%;
+    
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 0%;
+    
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 0%;
+    
+    /* Lime Green - Primary Brand */
+    --primary: 75 100% 50%;
+    --primary-foreground: 0 0% 0%;
+    
+    /* Off-White/Cream - Secondary */
+    --secondary: 210 17% 98%;
+    --secondary-foreground: 0 0% 0%;
+    
+    --muted: 210 17% 95%;
+    --muted-foreground: 0 0% 35%;
+    
+    /* Hot Pink - Accent */
+    --accent: 336 100% 50%;
+    --accent-foreground: 0 0% 100%;
+    
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    
+    --border: 0 0% 0%;
+    --input: 0 0% 0%;
+    --ring: 75 100% 50%;
+    
+    --radius: 12px;
+    
+    /* Neo-Brutalism Brand Colors */
+    --lime: 75 100% 50%;
+    --hot-pink: 336 100% 50%;
+    --electric-purple: 275 100% 56%;
+    --bright-yellow: 48 100% 52%;
+    --cream: 210 17% 98%;
+    
+    /* Shadow Colors */
+    --shadow-lime: 75 100% 50%;
+    --shadow-pink: 336 100% 50%;
+    --shadow-purple: 275 100% 56%;
+    --shadow-yellow: 48 100% 52%;
+    
+    /* Sidebar */
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 0 0% 0%;
+    --sidebar-primary: 75 100% 50%;
+    --sidebar-primary-foreground: 0 0% 0%;
+    --sidebar-accent: 336 100% 50%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 0 0% 0%;
+    --sidebar-ring: 75 100% 50%;
+  }
+
+  .dark {
+    --background: 0 0% 5%;
+    --foreground: 0 0% 100%;
+    
+    --card: 0 0% 8%;
+    --card-foreground: 0 0% 100%;
+    
+    --popover: 0 0% 8%;
+    --popover-foreground: 0 0% 100%;
+    
+    --primary: 75 100% 50%;
+    --primary-foreground: 0 0% 0%;
+    
+    --secondary: 0 0% 15%;
+    --secondary-foreground: 0 0% 100%;
+    
+    --muted: 0 0% 15%;
+    --muted-foreground: 0 0% 65%;
+    
+    --accent: 336 100% 50%;
+    --accent-foreground: 0 0% 100%;
+    
+    --destructive: 0 62% 30%;
+    --destructive-foreground: 0 0% 100%;
+    
+    --border: 0 0% 100%;
+    --input: 0 0% 100%;
+    --ring: 75 100% 50%;
+    
+    --sidebar-background: 0 0% 8%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-primary: 75 100% 50%;
+    --sidebar-primary-foreground: 0 0% 0%;
+    --sidebar-accent: 336 100% 50%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 0 0% 100%;
+    --sidebar-ring: 75 100% 50%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display font-bold tracking-tight;
+  }
+}
+
+@layer components {
+  /* Neo-Brutalist Card */
+  .brutal-card {
+    @apply bg-card border-[3px] border-foreground rounded-xl p-6;
+    box-shadow: 8px 8px 0px hsl(var(--lime));
+    transition: all 0.2s ease-out;
+  }
+  
+  .brutal-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 12px 12px 0px hsl(var(--lime));
+  }
+  
+  .brutal-card-pink {
+    @apply bg-card border-[3px] border-foreground rounded-xl p-6;
+    box-shadow: 8px 8px 0px hsl(var(--hot-pink));
+    transition: all 0.2s ease-out;
+  }
+  
+  .brutal-card-pink:hover {
+    transform: translateY(-4px);
+    box-shadow: 12px 12px 0px hsl(var(--hot-pink));
+  }
+  
+  .brutal-card-purple {
+    @apply bg-card border-[3px] border-foreground rounded-xl p-6;
+    box-shadow: 8px 8px 0px hsl(var(--electric-purple));
+    transition: all 0.2s ease-out;
+  }
+  
+  .brutal-card-purple:hover {
+    transform: translateY(-4px);
+    box-shadow: 12px 12px 0px hsl(var(--electric-purple));
+  }
+  
+  .brutal-card-yellow {
+    @apply bg-card border-[3px] border-foreground rounded-xl p-6;
+    box-shadow: 8px 8px 0px hsl(var(--bright-yellow));
+    transition: all 0.2s ease-out;
+  }
+  
+  .brutal-card-yellow:hover {
+    transform: translateY(-4px);
+    box-shadow: 12px 12px 0px hsl(var(--bright-yellow));
+  }
+  
+  /* Neo-Brutalist Button Base */
+  .brutal-btn {
+    @apply font-display font-bold border-[3px] border-foreground rounded-lg px-6 py-3 transition-all duration-150;
+    box-shadow: 4px 4px 0px hsl(var(--foreground));
+  }
+  
+  .brutal-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 6px 6px 0px hsl(var(--foreground));
+  }
+  
+  .brutal-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0px hsl(var(--foreground));
+  }
+  
+  /* Neo-Brutalist Image */
+  .brutal-image {
+    @apply border-[4px] border-foreground rounded-xl overflow-hidden;
+    box-shadow: 12px 12px 0px hsl(var(--lime));
+  }
+  
+  /* Geometric Decorations */
+  .geo-circle {
+    @apply absolute rounded-full;
+  }
+  
+  .geo-rect {
+    @apply absolute rounded-xl;
+  }
+  
+  /* Link underline animation */
+  .brutal-link {
+    @apply relative inline-block;
+  }
+  
+  .brutal-link::after {
+    content: '';
+    @apply absolute w-full h-1 bottom-0 left-0 bg-primary origin-bottom-right transition-transform duration-300;
+    transform: scaleX(0);
+  }
+  
+  .brutal-link:hover::after {
+    @apply origin-bottom-left;
+    transform: scaleX(1);
+  }
+}
+
+@layer utilities {
+  /* Text Stroke for Headlines */
+  .text-stroke {
+    -webkit-text-stroke: 2px hsl(var(--foreground));
+    paint-order: stroke fill;
+  }
+  
+  .text-stroke-white {
+    -webkit-text-stroke: 3px hsl(var(--background));
+    paint-order: stroke fill;
+  }
+  
+  /* Offset Shadows */
+  .shadow-brutal-lime {
+    box-shadow: 8px 8px 0px hsl(var(--lime));
+  }
+  
+  .shadow-brutal-pink {
+    box-shadow: 8px 8px 0px hsl(var(--hot-pink));
+  }
+  
+  .shadow-brutal-purple {
+    box-shadow: 8px 8px 0px hsl(var(--electric-purple));
+  }
+  
+  .shadow-brutal-yellow {
+    box-shadow: 8px 8px 0px hsl(var(--bright-yellow));
+  }
+  
+  .shadow-brutal-black {
+    box-shadow: 4px 4px 0px hsl(var(--foreground));
+  }
+  
+  /* Hover shadow increase */
+  .hover-shadow-brutal-lime:hover {
+    box-shadow: 12px 12px 0px hsl(var(--lime));
+  }
+  
+  .hover-shadow-brutal-pink:hover {
+    box-shadow: 12px 12px 0px hsl(var(--hot-pink));
+  }
+  
+  /* Animation delays */
+  .delay-100 { animation-delay: 100ms; }
+  .delay-200 { animation-delay: 200ms; }
+  .delay-300 { animation-delay: 300ms; }
+  .delay-400 { animation-delay: 400ms; }
+  .delay-500 { animation-delay: 500ms; }
+}

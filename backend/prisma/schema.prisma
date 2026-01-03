@@ -1,0 +1,324 @@
+// This is your Prisma schema file
+// Learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DIRECT_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  STUDENT
+  MENTOR
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  password          String
+  role              Role      @default(STUDENT)
+  isVerified        Boolean   @default(false)
+  verificationToken String?
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  lastLogin         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  profile           Profile?
+  mentor            Mentor?
+  studentBookings   Booking[]          @relation("StudentBookings")
+  mentorBookings    Booking[]          @relation("MentorBookings")
+  sentMessages      Message[]          @relation("SenderMessages")
+  conversations     ConversationUser[]
+  feedbackGiven     Feedback[]         @relation("StudentFeedback")
+  feedbackReceived  Feedback[]         @relation("MentorFeedback")
+  refreshTokens     RefreshToken[]
+  notifications     Notification[]
+  chatbotHistory    ChatbotMessage[]
+  matchingPreferences MatchingPreference?
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+model Profile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  fullName    String
+  bio         String?  @db.Text
+  avatarUrl   String?
+  phone       String?
+  location    String?
+  dateOfBirth DateTime?
+  interests   String[] // Array of interests
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+model Mentor {
+  id               String    @id @default(uuid())
+  userId           String    @unique
+  expertise        String[] // Array of skills
+  hourlyRate       Float
+  currency         String    @default("USD")
+  yearsExperience  Int
+  availability     Json // Store available time slots as JSON
+  rating           Float     @default(0.0)
+  totalReviews     Int       @default(0)
+  totalSessions    Int       @default(0)
+  isVerified       Boolean   @default(false)
+  verifiedAt       DateTime?
+  linkedinUrl      String?
+  portfolioUrl     String?
+  education        Json? // Store education history as JSON
+  certifications   Json? // Store certifications as JSON
+  languages        String[] // Array of languages
+  responseTime     Int? // Average response time in minutes
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([rating])
+  @@index([isVerified])
+  @@map("mentors")
+}
+
+model Booking {
+  id           String        @id @default(uuid())
+  studentId    String
+  mentorId     String
+  sessionDate  DateTime
+  duration     Int // Duration in minutes
+  status       BookingStatus @default(PENDING)
+  topic        String
+  description  String?       @db.Text
+  notes        String?       @db.Text
+  meetingLink  String?
+  price        Float
+  currency     String        @default("USD")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  student  User       @relation("StudentBookings", fields: [studentId], references: [id], onDelete: Cascade)
+  mentor   User       @relation("MentorBookings", fields: [mentorId], references: [id], onDelete: Cascade)
+  feedback Feedback?
+
+  @@index([studentId])
+  @@index([mentorId])
+  @@index([status])
+  @@index([sessionDate])
+  @@map("bookings")
+}
+
+model Conversation {
+  id           String             @id @default(uuid())
+  isGroup      Boolean            @default(false)
+  lastMessage  String?
+  lastMessageAt DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  participants ConversationUser[]
+  messages     Message[]
+
+  @@map("conversations")
+}
+
+model ConversationUser {
+  id             String   @id @default(uuid())
+  conversationId String
+  userId         String
+  unreadCount    Int      @default(0)
+  joinedAt       DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_users")
+}
+
+model Message {
+  id             String      @id @default(uuid())
+  conversationId String
+  senderId       String
+  content        String      @db.Text
+  type           MessageType @default(TEXT)
+  fileUrl        String?
+  fileName       String?
+  isRead         Boolean     @default(false)
+  readAt         DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("SenderMessages", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([senderId])
+  @@index([createdAt])
+  @@map("messages")
+}
+
+model Feedback {
+  id          String   @id @default(uuid())
+  bookingId   String   @unique
+  studentId   String
+  mentorId    String
+  rating      Int // 1-5 stars
+  comment     String?  @db.Text
+  isPublic    Boolean  @default(true)
+  isReported  Boolean  @default(false)
+  reportReason String?
+  sentiment   String? // positive, neutral, negative
+  sentimentScore Float? // 0-1
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  student User    @relation("StudentFeedback", fields: [studentId], references: [id], onDelete: Cascade)
+  mentor  User    @relation("MentorFeedback", fields: [mentorId], references: [id], onDelete: Cascade)
+
+  @@index([mentorId])
+  @@index([rating])
+  @@index([createdAt])
+  @@map("feedback")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("refresh_tokens")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String // booking_request, booking_accepted, new_message, etc.
+  title     String
+  message   String   @db.Text
+  data      Json? // Additional data as JSON
+  isRead    Boolean  @default(false)
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model ChatbotMessage {
+  id        String   @id @default(uuid())
+  userId    String
+  message   String   @db.Text
+  response  String   @db.Text
+  intent    String? // FAQ, booking, recommendation, etc.
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("chatbot_messages")
+}
+
+model MatchingPreference {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  preferredSkills  String[] // Skills looking for in a mentor
+  budget           Json // { min: number, max: number }
+  learningGoals    String[] // Array of learning goals
+  availability     Json // Preferred time slots
+  preferredLanguages String[]
+  experienceLevel  String? // beginner, intermediate, advanced
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("matching_preferences")
+}
+
+model Settings {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  emailNotifications Boolean  @default(true)
+  pushNotifications  Boolean  @default(true)
+  marketingEmails    Boolean  @default(false)
+  profileVisibility  String   @default("public") // public, private, connections
+  showEmail          Boolean  @default(false)
+  showPhone          Boolean  @default(false)
+  language           String   @default("en")
+  timezone           String   @default("UTC")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("settings")
+}
+
+model Stats {
+  id            String   @id @default(uuid())
+  totalUsers    Int      @default(0)
+  totalMentors  Int      @default(0)
+  totalStudents Int      @default(0)
+  totalSessions Int      @default(0)
+  successRate   Float    @default(0.0)
+  updatedAt     DateTime @updatedAt
+
+  @@map("stats")
+}
+
+model Testimonial {
+  id         String   @id @default(uuid())
+  name       String
+  role       String // mentor or student
+  avatarUrl  String?
+  content    String   @db.Text
+  rating     Int
+  isVerified Boolean  @default(false)
+  isPublished Boolean @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isPublished])
+  @@map("testimonials")
+}
