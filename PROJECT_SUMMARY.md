@@ -281,7 +281,7 @@ After running `npm run prisma:seed`:
 |------|-------|----------|
 | Admin | admin@rekan.com | Admin@123 |
 | Student | student@rekan.com | Student@123 |
-| Mentor | mentor@rekan.com | Mentor@123 |
+| Mentor | mentor@rekan.com | mentor@rekan.com |
 
 ---
 
