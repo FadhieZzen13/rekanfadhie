@@ -42,4 +42,12 @@ export const cacheService = {
     if (!client) return;
     await client.del(key);
   },
+
+  async delPattern(pattern: string) {
+    if (!client) return;
+    const keys = await client.keys(pattern);
+    if (keys.length > 0) {
+      await client.del(...keys);
+    }
+  },
 };

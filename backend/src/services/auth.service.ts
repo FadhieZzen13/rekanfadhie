@@ -1,5 +1,5 @@
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
+import jwt, { SignOptions } from 'jsonwebtoken';
 import crypto from 'crypto';
 import { AppError } from '../middlewares/errorHandler';
 import { logger } from '../utils/logger';
@@ -245,19 +245,17 @@ export class AuthService {
   }
 
   private generateAccessToken(user: any): string {
-    return jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET || 'dev-secret',
-      { expiresIn: process.env.JWT_EXPIRES_IN || '15m' }
-    );
+    const payload = { id: user.id, email: user.email, role: user.role };
+    const secret = process.env.JWT_SECRET || 'dev-secret';
+    const options: any = { expiresIn: process.env.JWT_EXPIRES_IN || '15m' };
+    return jwt.sign(payload, secret, options);
   }
 
   private generateRefreshToken(user: any): string {
-    return jwt.sign(
-      { id: user.id },
-      process.env.REFRESH_TOKEN_SECRET || 'dev-refresh-secret',
-      { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' }
-    );
+    const payload = { id: user.id };
+    const secret = process.env.REFRESH_TOKEN_SECRET || 'dev-refresh-secret';
+    const options: any = { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' };
+    return jwt.sign(payload, secret, options);
   }
 
   async verifyEmail(token: string) {

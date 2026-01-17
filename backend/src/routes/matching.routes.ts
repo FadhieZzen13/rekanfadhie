@@ -1,20 +1,36 @@
 import { Router } from 'express';
-import { MatchingController } from '../controllers/matching.controller';
+import { FeedbackController } from '../controllers/feedback.controller';
 import { authMiddleware } from '../middlewares/authMiddleware';
-import { roleMiddleware } from '../middlewares/roleMiddleware';
-import { validate } from '../utils/validation';
-import { matchingRecommendationSchema } from '../utils/validation';
+import { validate, createFeedbackSchema, updateFeedbackSchema } from '../utils/validation';
+import rateLimit from 'express-rate-limit';
 
 const router = Router();
-const matchingController = new MatchingController();
+const feedbackController = new FeedbackController();
+
+// Rate limiter:  10 requests per minute
+const feedbackLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  message: {
+    success: false,
+    message: 'Too many feedback requests, please try again later.',
+  },
+});
 
 /**
  * @swagger
  * tags:
- *   name: Matching
- *   description: Mentor-student matching
+ *   name:  Feedback
+ *   description:  Feedback and rating management
  */
 
-router.post('/recommend', authMiddleware, roleMiddleware('STUDENT'), validate(matchingRecommendationSchema), matchingController.getRecommendations);
+// Protected endpoints
+router.post('/submit', authMiddleware, feedbackLimiter, validate(createFeedbackSchema), feedbackController.submitFeedback);
+router.get('/student', authMiddleware, feedbackController.getStudentFeedback);
+router.put('/:id', authMiddleware, validate(updateFeedbackSchema), feedbackController.updateFeedback);
+router.post('/:id/report', authMiddleware, feedbackController.reportFeedback);
+
+// Public endpoint
+router.get('/mentor/:id', feedbackController.getMentorFeedback);
 
 export default router;

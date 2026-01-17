@@ -1,5 +1,5 @@
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
+import jwt, { SignOptions } from 'jsonwebtoken';
 import crypto from 'crypto';
 import { AppError } from '../middlewares/errorHandler';
 import { logger } from '../utils/logger';
@@ -276,19 +276,77 @@ export class AuthServiceDatabase {
     });
   }
 
-  private generateAccessToken(user: any) {
-    return jwt.sign(
-      { userId: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET || 'dev-secret-key',
-      { expiresIn: process.env.JWT_EXPIRES_IN || '15m' }
-    );
+  async refreshToken(token: string) {
+    // Find the refresh token
+    const refreshToken = await prisma.refreshToken.findUnique({
+      where: { token },
+      include: {
+        user: {
+          include: {
+            profile: true,
+            mentor: true,
+          },
+        },
+      },
+    });
+
+    if (!refreshToken) {
+      throw new AppError('Invalid refresh token', 401);
+    }
+
+    // Check if token is expired
+    if (refreshToken.expiresAt < new Date()) {
+      await prisma.refreshToken.delete({
+        where: { token },
+      });
+      throw new AppError('Refresh token expired', 401);
+    }
+
+    // Generate new tokens
+    const accessToken = this.generateAccessToken(refreshToken.user);
+    const newRefreshToken = this.generateRefreshToken(refreshToken.user);
+
+    // Store new refresh token and delete old one
+    await prisma.$transaction([
+      prisma.refreshToken.delete({
+        where: { token },
+      }),
+      prisma.refreshToken.create({
+        data: {
+          token: newRefreshToken,
+          userId: refreshToken.user.id,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      }),
+    ]);
+
+    return {
+      user: {
+        id: refreshToken.user.id,
+        email: refreshToken.user.email,
+        role: refreshToken.user.role,
+        isVerified: refreshToken.user.isVerified,
+        profile: refreshToken.user.profile,
+        mentor: refreshToken.user.mentor,
+      },
+      tokens: {
+        accessToken,
+        refreshToken: newRefreshToken,
+      },
+    };
   }
 
-  private generateRefreshToken(user: any) {
-    return jwt.sign(
-      { userId: user.id },
-      process.env.REFRESH_TOKEN_SECRET || 'dev-refresh-secret',
-      { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' }
-    );
+  private generateAccessToken(user: any): string {
+    const payload = { userId: user.id, email: user.email, role: user.role };
+    const secret = process.env.JWT_SECRET || 'dev-secret-key';
+    const options: any = { expiresIn: process.env.JWT_EXPIRES_IN || '15m' };
+    return jwt.sign(payload, secret, options);
+  }
+
+  private generateRefreshToken(user: any): string {
+    const payload = { userId: user.id };
+    const secret = process.env.REFRESH_TOKEN_SECRET || 'dev-refresh-secret';
+    const options: any = { expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d' };
+    return jwt.sign(payload, secret, options);
   }
 }

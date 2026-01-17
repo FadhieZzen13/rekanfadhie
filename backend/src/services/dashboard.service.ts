@@ -17,23 +17,19 @@ export class DashboardService {
       where: {
         studentId,
         status: 'ACCEPTED',
-        startTime: {
+        sessionDate: {
           gte: new Date(),
         },
       },
       include: {
         mentor: {
           include: {
-            user: {
-              include: {
-                profile: true,
-              },
-            },
+            profile: true,
           },
         },
       },
       orderBy: {
-        startTime: 'asc',
+        sessionDate: 'asc',
       },
       take: 5,
     });
@@ -52,7 +48,7 @@ export class DashboardService {
         status: 'COMPLETED',
       },
       _sum: {
-        id: true,
+        duration: true,
       },
     });
 
@@ -72,24 +68,26 @@ export class DashboardService {
       where: { userId: studentId },
     });
 
-    let recommendations = [];
+    let recommendations: any[] = [];
     if (preferences && preferences.preferredSkills.length > 0) {
-      recommendations = await prisma.mentor.findMany({
+      recommendations = await prisma.user.findMany({
         where: {
-          isVerified: true,
-          expertise: {
-            hasSome: preferences.preferredSkills,
-          },
-        },
-        include: {
-          user: {
-            include: {
-              profile: true,
+          role: 'MENTOR',
+          mentor: {
+            isVerified: true,
+            expertise: {
+              hasSome: preferences.preferredSkills,
             },
           },
         },
+        include: {
+          mentor: true,
+          profile: true,
+        },
         orderBy: {
-          rating: 'desc',
+          mentor: {
+            rating: 'desc',
+          },
         },
         take: 5,
       });
@@ -105,11 +103,7 @@ export class DashboardService {
       include: {
         mentor: {
           include: {
-            user: {
-              include: {
-                profile: true,
-              },
-            },
+            profile: true,
           },
         },
       },
@@ -123,7 +117,7 @@ export class DashboardService {
       upcomingSessions,
       stats: {
         completedSessions,
-        totalHours: Math.floor(Math.random() * 50), // TODO: Calculate actual hours from booking duration
+        totalHours: Math.floor((totalHours._sum.duration || 0) / 60), // Convert minutes to hours
         currentMentors: currentMentors.length,
         pendingBookings: await prisma.booking.count({
           where: { studentId, status: 'PENDING' },
@@ -131,13 +125,12 @@ export class DashboardService {
       },
       recommendations: recommendations.map(m => ({
         id: m.id,
-        userId: m.userId,
-        profile: m.user.profile,
-        expertise: m.expertise,
-        hourlyRate: m.hourlyRate,
-        currency: m.currency,
-        rating: m.rating,
-        totalReviews: m.totalReviews,
+        profile: m.profile,
+        expertise: m.mentor?.expertise || [],
+        hourlyRate: m.mentor?.hourlyRate || 0,
+        currency: m.mentor?.currency || 'USD',
+        rating: m.mentor?.rating || 0,
+        totalReviews: m.mentor?.totalReviews || 0,
       })),
       recentActivities,
       currentMentors: currentMentors.map(b => b.mentor),
@@ -170,9 +163,9 @@ export class DashboardService {
     // Get upcoming sessions
     const upcomingSessions = await prisma.booking.findMany({
       where: {
-        mentorId: mentor.id,
+        mentorId: userId,
         status: 'ACCEPTED',
-        startTime: {
+        sessionDate: {
           gte: new Date(),
         },
       },
@@ -184,7 +177,7 @@ export class DashboardService {
         },
       },
       orderBy: {
-        startTime: 'asc',
+        sessionDate: 'asc',
       },
       take: 5,
     });
@@ -192,28 +185,28 @@ export class DashboardService {
     // Get session statistics
     const completedSessions = await prisma.booking.count({
       where: {
-        mentorId: mentor.id,
+        mentorId: userId,
         status: 'COMPLETED',
       },
     });
 
     const totalEarnings = await prisma.booking.aggregate({
       where: {
-        mentorId: mentor.id,
+        mentorId: userId,
         status: 'COMPLETED',
       },
-      _count: {
-        id: true,
+      _sum: {
+        price: true,
       },
     });
 
-    // Calculate approximate earnings
-    const earningsAmount = totalEarnings._count.id * mentor.hourlyRate;
+    // Calculate earnings
+    const earningsAmount = totalEarnings._sum.price || 0;
 
     // Get pending booking requests
     const pendingRequests = await prisma.booking.findMany({
       where: {
-        mentorId: mentor.id,
+        mentorId: userId,
         status: 'PENDING',
       },
       include: {
@@ -231,7 +224,7 @@ export class DashboardService {
     // Get current students
     const currentStudents = await prisma.booking.findMany({
       where: {
-        mentorId: mentor.id,
+        mentorId: userId,
         status: { in: ['ACCEPTED', 'COMPLETED'] },
       },
       distinct: ['studentId'],
@@ -266,7 +259,7 @@ export class DashboardService {
     const monthlyBookings = await prisma.booking.groupBy({
       by: ['createdAt'],
       where: {
-        mentorId: mentor.id,
+        mentorId: userId,
         status: 'COMPLETED',
         createdAt: {
           gte: sixMonthsAgo,
@@ -291,9 +284,10 @@ export class DashboardService {
       pendingRequests: pendingRequests.map(b => ({
         id: b.id,
         student: b.student,
-        startTime: b.startTime,
-        endTime: b.endTime,
-        message: b.message,
+        sessionDate: b.sessionDate,
+        duration: b.duration,
+        topic: b.topic,
+        description: b.description,
         createdAt: b.createdAt,
       })),
       currentStudents: currentStudents.map(b => ({

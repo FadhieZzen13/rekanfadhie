@@ -7,39 +7,40 @@ export class BookingService {
   async createBooking(
     studentId: string,
     mentorId: string,
-    startTime: string,
-    endTime: string,
-    message?: string
+    sessionDate: string,
+    duration: number,
+    topic: string,
+    description?: string
   ) {
-    // Verify mentor exists
-    const mentor = await prisma.mentor.findUnique({
+    // Verify mentor exists (mentorId is actually the User ID with role MENTOR)
+    const mentorUser = await prisma.user.findUnique({
       where: { id: mentorId },
-      include: { user: true },
+      include: { mentor: true, profile: true },
     });
 
-    if (!mentor) {
+    if (!mentorUser || !mentorUser.mentor) {
       throw new AppError('Mentor not found', 404);
     }
 
-    if (!mentor.isVerified) {
+    if (!mentorUser.mentor.isVerified) {
       throw new AppError('Mentor is not verified yet', 400);
     }
 
-    // Check for overlapping bookings
+    // Check for overlapping bookings on the same day
+    const sessionStart = new Date(sessionDate);
+    const dayStart = new Date(sessionStart);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(sessionStart);
+    dayEnd.setHours(23, 59, 59, 999);
+
     const overlapping = await prisma.booking.findFirst({
       where: {
         mentorId,
         status: { in: ['PENDING', 'ACCEPTED'] },
-        OR: [
-          {
-            startTime: { lte: new Date(startTime) },
-            endTime: { gt: new Date(startTime) },
-          },
-          {
-            startTime: { lt: new Date(endTime) },
-            endTime: { gte: new Date(endTime) },
-          },
-        ],
+        sessionDate: {
+          gte: dayStart,
+          lte: dayEnd,
+        },
       },
     });
 
@@ -52,9 +53,11 @@ export class BookingService {
       data: {
         studentId,
         mentorId,
-        startTime: new Date(startTime),
-        endTime: new Date(endTime),
-        message,
+        sessionDate: new Date(sessionDate),
+        duration,
+        topic,
+        description,
+        price: mentorUser.mentor.hourlyRate,
         status: 'PENDING',
       },
       include: {
@@ -65,11 +68,7 @@ export class BookingService {
         },
         mentor: {
           include: {
-            user: {
-              include: {
-                profile: true,
-              },
-            },
+            profile: true,
           },
         },
       },
@@ -78,18 +77,18 @@ export class BookingService {
     // Create notification for mentor
     await prisma.notification.create({
       data: {
-        userId: mentor.userId,
+        userId: mentorId,
         type: 'BOOKING_REQUEST',
         title: 'New Booking Request',
         message: `You have a new booking request from ${booking.student.profile?.fullName || 'a student'}`,
-        link: `/mentor/bookings/${booking.id}`,
+        data: { bookingId: booking.id, link: `/mentor/bookings/${booking.id}` },
       },
     });
 
     // Invalidate cache
     await Promise.all([
       cacheService.del(`student-bookings:${studentId}`),
-      cacheService.del(`mentor-bookings:${mentor.userId}`),
+      cacheService.del(`mentor-bookings:${mentorId}`),
     ]);
 
     logger.info(`Booking created: ${booking.id} by student ${studentId} for mentor ${mentorId}`);
@@ -113,11 +112,7 @@ export class BookingService {
       include: {
         mentor: {
           include: {
-            user: {
-              include: {
-                profile: true,
-              },
-            },
+            profile: true,
           },
         },
       },
@@ -131,26 +126,17 @@ export class BookingService {
     return bookings;
   }
 
-  async getMentorBookings(userId: string, status?: string) {
-    const cacheKey = `mentor-bookings:${userId}:${status || 'all'}`;
+  async getMentorBookings(mentorUserId: string, status?: string) {
+    const cacheKey = `mentor-bookings:${mentorUserId}:${status || 'all'}`;
     const cached = await cacheService.get(cacheKey);
 
     if (cached) {
-      return JSON.parse(cached);
-    }
-
-    // Get mentor by userId
-    const mentor = await prisma.mentor.findUnique({
-      where: { userId },
-    });
-
-    if (!mentor) {
-      throw new AppError('Mentor profile not found', 404);
+      return cached;
     }
 
     const bookings = await prisma.booking.findMany({
       where: {
-        mentorId: mentor.id,
+        mentorId: mentorUserId,
         ...(status && { status: status as any }),
       },
       include: {
@@ -174,7 +160,11 @@ export class BookingService {
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
-        mentor: true,
+        mentor: {
+          include: {
+            profile: true,
+          },
+        },
         student: {
           include: {
             profile: true,
@@ -187,7 +177,7 @@ export class BookingService {
       throw new AppError('Booking not found', 404);
     }
 
-    if (booking.mentor.userId !== mentorUserId) {
+    if (booking.mentorId !== mentorUserId) {
       throw new AppError('You are not authorized to accept this booking', 403);
     }
 
@@ -210,11 +200,7 @@ export class BookingService {
         },
         mentor: {
           include: {
-            user: {
-              include: {
-                profile: true,
-              },
-            },
+            profile: true,
           },
         },
       },
@@ -226,13 +212,13 @@ export class BookingService {
         userId: booking.studentId,
         type: 'BOOKING_ACCEPTED',
         title: 'Booking Accepted',
-        message: `Your booking with ${booking.mentor.user.profile?.fullName || 'mentor'} has been accepted`,
-        link: `/student/bookings/${bookingId}`,
+        message: `Your booking with ${booking.mentor.profile?.fullName || 'mentor'} has been accepted`,
+        data: { bookingId, link: `/student/bookings/${bookingId}` },
       },
     });
 
     // Invalidate cache
-    await this.invalidateBookingCache(booking.studentId, booking.mentor.userId);
+    await this.invalidateBookingCache(booking.studentId, booking.mentorId);
 
     logger.info(`Booking ${bookingId} accepted by mentor ${mentorUserId}`);
 
@@ -243,7 +229,11 @@ export class BookingService {
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
-        mentor: true,
+        mentor: {
+          include: {
+            profile: true,
+          },
+        },
         student: {
           include: {
             profile: true,
@@ -256,7 +246,7 @@ export class BookingService {
       throw new AppError('Booking not found', 404);
     }
 
-    if (booking.mentor.userId !== mentorUserId) {
+    if (booking.mentorId !== mentorUserId) {
       throw new AppError('You are not authorized to reject this booking', 403);
     }
 
@@ -278,11 +268,7 @@ export class BookingService {
         },
         mentor: {
           include: {
-            user: {
-              include: {
-                profile: true,
-              },
-            },
+            profile: true,
           },
         },
       },
@@ -294,13 +280,13 @@ export class BookingService {
         userId: booking.studentId,
         type: 'BOOKING_REJECTED',
         title: 'Booking Rejected',
-        message: reason || `Your booking with ${booking.mentor.user.profile?.fullName || 'mentor'} has been rejected`,
-        link: `/student/bookings/${bookingId}`,
+        message: reason || `Your booking with ${booking.mentor.profile?.fullName || 'mentor'} has been rejected`,
+        data: { bookingId, link: `/student/bookings/${bookingId}` },
       },
     });
 
     // Invalidate cache
-    await this.invalidateBookingCache(booking.studentId, booking.mentor.userId);
+    await this.invalidateBookingCache(booking.studentId, booking.mentorId);
 
     logger.info(`Booking ${bookingId} rejected by mentor ${mentorUserId}`);
 
@@ -311,7 +297,11 @@ export class BookingService {
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
-        mentor: true,
+        mentor: {
+          include: {
+            profile: true,
+          },
+        },
         student: {
           include: {
             profile: true,
@@ -325,7 +315,7 @@ export class BookingService {
     }
 
     // Check authorization
-    if (booking.studentId !== userId && booking.mentor.userId !== userId) {
+    if (booking.studentId !== userId && booking.mentorId !== userId) {
       throw new AppError('You are not authorized to complete this booking', 403);
     }
 
@@ -347,30 +337,26 @@ export class BookingService {
         },
         mentor: {
           include: {
-            user: {
-              include: {
-                profile: true,
-              },
-            },
+            profile: true,
           },
         },
       },
     });
 
     // Create notification for the other party
-    const otherUserId = userId === booking.studentId ? booking.mentor.userId : booking.studentId;
+    const otherUserId = userId === booking.studentId ? booking.mentorId : booking.studentId;
     await prisma.notification.create({
       data: {
         userId: otherUserId,
         type: 'BOOKING_COMPLETED',
         title: 'Session Completed',
         message: `Your mentoring session has been marked as completed`,
-        link: `/bookings/${bookingId}`,
+        data: { bookingId, link: `/bookings/${bookingId}` },
       },
     });
 
     // Invalidate cache
-    await this.invalidateBookingCache(booking.studentId, booking.mentor.userId);
+    await this.invalidateBookingCache(booking.studentId, booking.mentorId);
 
     logger.info(`Booking ${bookingId} completed by user ${userId}`);
 
@@ -381,7 +367,11 @@ export class BookingService {
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
-        mentor: true,
+        mentor: {
+          include: {
+            profile: true,
+          },
+        },
         student: {
           include: {
             profile: true,
@@ -395,7 +385,7 @@ export class BookingService {
     }
 
     // Check authorization
-    if (booking.studentId !== userId && booking.mentor.userId !== userId) {
+    if (booking.studentId !== userId && booking.mentorId !== userId) {
       throw new AppError('You are not authorized to cancel this booking', 403);
     }
 
@@ -417,21 +407,17 @@ export class BookingService {
         },
         mentor: {
           include: {
-            user: {
-              include: {
-                profile: true,
-              },
-            },
+            profile: true,
           },
         },
       },
     });
 
     // Create notification for the other party
-    const otherUserId = userId === booking.studentId ? booking.mentor.userId : booking.studentId;
+    const otherUserId = userId === booking.studentId ? booking.mentorId : booking.studentId;
     const cancellerName = userId === booking.studentId
       ? booking.student.profile?.fullName
-      : booking.mentor.user.profile?.fullName;
+      : booking.mentor.profile?.fullName;
 
     await prisma.notification.create({
       data: {
@@ -439,12 +425,12 @@ export class BookingService {
         type: 'BOOKING_CANCELLED',
         title: 'Booking Cancelled',
         message: reason || `${cancellerName || 'User'} has cancelled the booking`,
-        link: `/bookings/${bookingId}`,
+        data: { bookingId, link: `/bookings/${bookingId}` },
       },
     });
 
     // Invalidate cache
-    await this.invalidateBookingCache(booking.studentId, booking.mentor.userId);
+    await this.invalidateBookingCache(booking.studentId, booking.mentorId);
 
     logger.info(`Booking ${bookingId} cancelled by user ${userId}`);
 

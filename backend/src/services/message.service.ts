@@ -8,24 +8,40 @@ export class MessageService {
     // Find or create conversation
     let conversation = await prisma.conversation.findFirst({
       where: {
-        OR: [
-          {
-            participant1Id: senderId,
-            participant2Id: recipientId,
+        participants: {
+          every: {
+            OR: [
+              { userId: senderId },
+              { userId: recipientId },
+            ],
           },
-          {
-            participant1Id: recipientId,
-            participant2Id: senderId,
-          },
-        ],
+        },
+      },
+      include: {
+        participants: true,
       },
     });
+
+    // Check if both users are participants
+    if (conversation) {
+      const participantIds = conversation.participants.map(p => p.userId);
+      if (!participantIds.includes(senderId) || !participantIds.includes(recipientId)) {
+        conversation = null;
+      }
+    }
 
     if (!conversation) {
       conversation = await prisma.conversation.create({
         data: {
-          participant1Id: senderId,
-          participant2Id: recipientId,
+          participants: {
+            create: [
+              { userId: senderId },
+              { userId: recipientId },
+            ],
+          },
+        },
+        include: {
+          participants: true,
         },
       });
     }
@@ -35,7 +51,6 @@ export class MessageService {
       data: {
         conversationId: conversation.id,
         senderId,
-        recipientId,
         content,
       },
       include: {
@@ -51,6 +66,7 @@ export class MessageService {
     await prisma.conversation.update({
       where: { id: conversation.id },
       data: {
+        lastMessage: content,
         lastMessageAt: new Date(),
       },
     });
@@ -72,87 +88,79 @@ export class MessageService {
     const cached = await cacheService.get(cacheKey);
 
     if (cached) {
-      return JSON.parse(cached);
+      return cached;
     }
 
-    const conversations = await prisma.conversation.findMany({
+    const conversationUsers = await prisma.conversationUser.findMany({
       where: {
-        OR: [
-          { participant1Id: userId },
-          { participant2Id: userId },
-        ],
+        userId,
       },
       include: {
-        participant1: {
+        conversation: {
           include: {
-            profile: true,
+            participants: {
+              include: {
+                user: {
+                  include: {
+                    profile: true,
+                  },
+                },
+              },
+            },
+            messages: {
+              orderBy: {
+                createdAt: 'desc',
+              },
+              take: 1,
+            },
           },
-        },
-        participant2: {
-          include: {
-            profile: true,
-          },
-        },
-        messages: {
-          orderBy: {
-            createdAt: 'desc',
-          },
-          take: 1,
         },
       },
       orderBy: {
-        lastMessageAt: 'desc',
+        conversation: {
+          lastMessageAt: 'desc',
+        },
       },
     });
 
     // Format conversations with unread count
     const formattedConversations = await Promise.all(
-      conversations.map(async (conv) => {
-        const otherParticipant =
-          conv.participant1Id === userId ? conv.participant2 : conv.participant1;
-
-        const unreadCount = await prisma.message.count({
-          where: {
-            conversationId: conv.id,
-            recipientId: userId,
-            isRead: false,
-          },
-        });
+      conversationUsers.map(async (convUser) => {
+        const conv = convUser.conversation;
+        const otherParticipant = conv.participants.find(p => p.userId !== userId);
 
         return {
           id: conv.id,
-          otherParticipant: {
-            id: otherParticipant.id,
-            email: otherParticipant.email,
-            role: otherParticipant.role,
-            profile: otherParticipant.profile,
-          },
+          otherParticipant: otherParticipant
+            ? {
+                id: otherParticipant.user.id,
+                email: otherParticipant.user.email,
+                role: otherParticipant.user.role,
+                profile: otherParticipant.user.profile,
+              }
+            : null,
           lastMessage: conv.messages[0] || null,
           lastMessageAt: conv.lastMessageAt,
-          unreadCount,
+          unreadCount: convUser.unreadCount,
         };
       })
     );
 
-    await cacheService.set(cacheKey, JSON.stringify(formattedConversations), 120); // 2 minutes
+    await cacheService.set(cacheKey, formattedConversations, 120); // 2 minutes
 
     return formattedConversations;
   }
 
   async getMessages(conversationId: string, userId: string, page: number, limit: number) {
     // Verify user is participant
-    const conversation = await prisma.conversation.findUnique({
-      where: { id: conversationId },
+    const conversationUser = await prisma.conversationUser.findFirst({
+      where: {
+        conversationId,
+        userId,
+      },
     });
 
-    if (!conversation) {
-      throw new AppError('Conversation not found', 404);
-    }
-
-    if (
-      conversation.participant1Id !== userId &&
-      conversation.participant2Id !== userId
-    ) {
+    if (!conversationUser) {
       throw new AppError('You are not a participant in this conversation', 403);
     }
 
@@ -200,8 +208,9 @@ export class MessageService {
       throw new AppError('Message not found', 404);
     }
 
-    if (message.recipientId !== userId) {
-      throw new AppError('You can only mark your own messages as read', 403);
+    // Only mark as read if the user is not the sender
+    if (message.senderId === userId) {
+      throw new AppError('Cannot mark your own message as read', 400);
     }
 
     const updatedMessage = await prisma.message.update({
@@ -209,6 +218,19 @@ export class MessageService {
       data: {
         isRead: true,
         readAt: new Date(),
+      },
+    });
+
+    // Update unread count for the user
+    await prisma.conversationUser.updateMany({
+      where: {
+        conversationId: message.conversationId,
+        userId,
+      },
+      data: {
+        unreadCount: {
+          decrement: 1,
+        },
       },
     });
 
@@ -220,31 +242,35 @@ export class MessageService {
 
   async markConversationAsRead(conversationId: string, userId: string) {
     // Verify user is participant
-    const conversation = await prisma.conversation.findUnique({
-      where: { id: conversationId },
+    const conversationUser = await prisma.conversationUser.findFirst({
+      where: {
+        conversationId,
+        userId,
+      },
     });
 
-    if (!conversation) {
-      throw new AppError('Conversation not found', 404);
-    }
-
-    if (
-      conversation.participant1Id !== userId &&
-      conversation.participant2Id !== userId
-    ) {
+    if (!conversationUser) {
       throw new AppError('You are not a participant in this conversation', 403);
     }
 
-    // Mark all unread messages as read
+    // Mark all unread messages as read (messages not sent by user)
     await prisma.message.updateMany({
       where: {
         conversationId,
-        recipientId: userId,
+        senderId: { not: userId },
         isRead: false,
       },
       data: {
         isRead: true,
         readAt: new Date(),
+      },
+    });
+
+    // Reset unread count
+    await prisma.conversationUser.update({
+      where: { id: conversationUser.id },
+      data: {
+        unreadCount: 0,
       },
     });
 

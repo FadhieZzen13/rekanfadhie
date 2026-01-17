@@ -21,6 +21,7 @@ import messageRoutes from './routes/message.routes';
 import dashboardRoutes from './routes/dashboard.routes';
 import matchingRoutes from './routes/matching.routes';
 import chatbotRoutes from './routes/chatbot.routes';
+import notificationRoutes from './routes/notification.routes';
 import settingsRoutes from './routes/settings.routes';
 import publicRoutes from './routes/public.routes';
 
@@ -72,6 +73,7 @@ app.use(`/api/${API_VERSION}/dashboard`, dashboardRoutes);
 app.use(`/api/${API_VERSION}/matching`, matchingRoutes);
 app.use(`/api/${API_VERSION}/chatbot`, chatbotRoutes);
 app.use(`/api/${API_VERSION}/settings`, settingsRoutes);
+app.use(`/api/${API_VERSION}/notifications`, notificationRoutes);
 app.use(`/api/${API_VERSION}`, publicRoutes);
 
 // 404 Handler
