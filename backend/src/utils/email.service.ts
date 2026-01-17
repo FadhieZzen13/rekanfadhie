@@ -15,30 +15,34 @@ export class EmailService {
 
     // Check if API key is configured
     if (!process.env.RESEND_API_KEY || process.env.RESEND_API_KEY === 're_123456789_REPLACE_WITH_YOUR_ACTUAL_KEY') {
-      logger.error('Resend API key not configured! Please set RESEND_API_KEY in .env file');
-      logger.info(`Would have sent verification email to ${to}`);
-      logger.info(`Verification URL: ${verificationUrl}`);
+      logger.error('❌ Resend API key not configured! Please set RESEND_API_KEY in .env file');
+      logger.info(`📧 Would have sent verification email to ${to}`);
+      logger.info(`🔗 Verification URL: ${verificationUrl}`);
+      logger.warn('⚠️ USER MUST MANUALLY VERIFY - Copy this URL and paste in browser');
       throw new Error('Email service not configured - RESEND_API_KEY missing');
     }
 
     try {
-      logger.info(`Attempting to send verification email to ${to}...`);
+      logger.info(`📧 Sending verification email to ${to}...`);
+      logger.info(`🔗 Verification link: ${verificationUrl}`);
+      
       const { data, error } = await resend.emails.send({
         from: process.env.EMAIL_FROM || 'Rekan <onboarding@resend.dev>',
         to: [to],
-        subject: 'Verify your Rekan account',
+        subject: '✅ Verify your Rekan account - Action Required',
         html: this.getVerificationEmailTemplate(name, verificationUrl),
       });
 
       if (error) {
-        logger.error('❌ Resend API error:', error);
-        throw new Error(`Email sending failed: ${error.message}`);
+        logger.error('❌ Resend API error:', JSON.stringify(error, null, 2));
+        throw new Error(`Email sending failed: ${error.message || JSON.stringify(error)}`);
       }
 
       logger.info(`✅ Verification email sent successfully to ${to}`, { emailId: data?.id });
+      logger.info(`📬 Check inbox at: ${to}`);
       return data;
     } catch (error: any) {
-      logger.error('💥 Email service error:', error);
+      logger.error('💥 Email service error:', error.message || error);
       throw error;
     }
   }

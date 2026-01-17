@@ -2,13 +2,17 @@ import apiClient from '@/lib/api-client';
 
 export interface MatchingPreferences {
   skills?: string[];
-  budget?: {
-    min: number;
-    max: number;
-  };
   availability?: any;
   experienceLevel?: string;
   languages?: string[];
+  // Onboarding data for enhanced matching
+  faculty?: string;
+  interests?: string[];
+  challenges?: string[];
+  personality?: string;
+  commStyle?: string;
+  availableDays?: string[];
+  timeSlots?: string[];
 }
 
 export const matchingService = {

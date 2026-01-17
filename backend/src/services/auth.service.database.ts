@@ -22,6 +22,9 @@ export class AuthServiceDatabase {
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const verificationToken = crypto.randomBytes(32).toString('hex');
+    
+    // In development, auto-verify to bypass email issues
+    const isDevelopment = process.env.NODE_ENV === 'development';
 
     // Create user and profile in a transaction
     const { user, profile } = await prisma.$transaction(async (tx) => {
@@ -30,8 +33,8 @@ export class AuthServiceDatabase {
           email,
           password: hashedPassword,
           role,
-          isVerified: false,
-          verificationToken,
+          isVerified: isDevelopment, // Auto-verify in dev mode
+          verificationToken: isDevelopment ? null : verificationToken,
         },
       });
 
@@ -58,18 +61,27 @@ export class AuthServiceDatabase {
       },
     });
 
-    // Send verification email
-    try {
-      await emailService.sendVerificationEmail({
-        to: email,
-        token: verificationToken,
-        name: fullName,
-      });
-      logger.info(`✅ Verification email sent to ${email}`);
-    } catch (error: any) {
-      logger.error(`❌ Failed to send verification email to ${email}:`, error);
-      // Continue registration even if email fails
+    // Send verification email (skip in dev mode)
+    if (!isDevelopment && verificationToken) {
+      try {
+        await emailService.sendVerificationEmail({
+          to: email,
+          token: verificationToken,
+          name: fullName,
+        });
+        logger.info(`✅ Verification email sent to ${email}`);
+      } catch (error: any) {
+        logger.error(`❌ Failed to send verification email to ${email}:`, error.message);
+        logger.warn(`⚠️ User registered but email not sent. Manual verification may be needed.`);
+        // Continue registration even if email fails
+      }
+    } else if (isDevelopment) {
+      logger.info(`🔧 DEV MODE: User ${email} auto-verified (no email sent)`);
     }
+
+    const message = isDevelopment 
+      ? 'Registration successful. Account auto-verified in development mode.'
+      : 'Registration successful. Please check your email for verification.';
 
     return {
       user: {
@@ -85,7 +97,7 @@ export class AuthServiceDatabase {
         accessToken,
         refreshToken,
       },
-      message: 'Registration successful. Please check your email for verification.',
+      message,
     };
   }
 
@@ -110,8 +122,9 @@ export class AuthServiceDatabase {
     }
 
     if (!user.isVerified) {
-      logger.warn(`Login attempt with unverified email: ${email}`);
-      throw new AppError('Please verify your email before logging in. Check your inbox for the verification link.', 403);
+      logger.warn(`⚠️ Login attempt with unverified email: ${email}`);
+      logger.info(`📧 User needs to verify email. Verification token: ${user.verificationToken}`);
+      throw new AppError('Email not verified. Please check your inbox for the verification link. Check spam folder if not found.', 403);
     }
 
     // Update last login
@@ -233,6 +246,38 @@ export class AuthServiceDatabase {
     };
   }
 
+  async devVerifyEmail(email: string) {
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: { profile: true },
+    });
+
+    if (!user) {
+      throw new AppError('User not found', 404);
+    }
+
+    if (user.isVerified) {
+      throw new AppError('Email already verified', 400);
+    }
+
+    // Manually verify the user
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        isVerified: true,
+        verificationToken: null,
+      },
+    });
+
+    logger.info(`🔧 DEV MODE: Manually verified ${email}`);
+
+    return {
+      id: user.id,
+      email: user.email,
+      isVerified: true,
+    };
+  }
+
   async resendVerificationEmail(email: string) {
     const user = await prisma.user.findUnique({
       where: { email },
@@ -337,7 +382,7 @@ export class AuthServiceDatabase {
   }
 
   private generateAccessToken(user: any): string {
-    const payload = { userId: user.id, email: user.email, role: user.role };
+    const payload = { id: user.id, email: user.email, role: user.role };
     const secret = process.env.JWT_SECRET || 'dev-secret-key';
     const options: any = { expiresIn: process.env.JWT_EXPIRES_IN || '15m' };
     return jwt.sign(payload, secret, options);

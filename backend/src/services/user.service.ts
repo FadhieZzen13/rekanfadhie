@@ -11,6 +11,17 @@ interface UpdateProfileData {
   location?: string;
   dateOfBirth?: string;
   interests?: string[];
+  // Onboarding fields
+  studentId?: string;
+  faculty?: string;
+  year?: string;
+  aboutYou?: string;
+  challenges?: string[];
+  otherChallenge?: string;
+  personality?: string;
+  availableDays?: string[];
+  timeSlots?: string[];
+  commStyle?: string[];
 }
 
 export class UserService {
@@ -56,7 +67,19 @@ export class UserService {
       throw new AppError('User not found', 404);
     }
 
-    // Update profile
+    // Check if this is onboarding completion (has required onboarding fields)
+    const isOnboardingComplete = !!(
+      data.faculty && 
+      data.year && 
+      data.interests?.length && 
+      data.challenges?.length &&
+      data.personality &&
+      data.availableDays?.length &&
+      data.timeSlots?.length &&
+      data.commStyle?.length
+    );
+
+    // Update profile with all fields
     const updatedProfile = await prisma.profile.update({
       where: { userId },
       data: {
@@ -66,13 +89,25 @@ export class UserService {
         ...(data.location && { location: data.location }),
         ...(data.dateOfBirth && { dateOfBirth: new Date(data.dateOfBirth) }),
         ...(data.interests && { interests: data.interests }),
+        // Onboarding fields
+        ...(data.studentId && { studentId: data.studentId }),
+        ...(data.faculty && { faculty: data.faculty }),
+        ...(data.year && { year: data.year }),
+        ...(data.aboutYou && { aboutYou: data.aboutYou }),
+        ...(data.challenges && { challenges: data.challenges }),
+        ...(data.otherChallenge !== undefined && { otherChallenge: data.otherChallenge }),
+        ...(data.personality && { personality: data.personality }),
+        ...(data.availableDays && { availableDays: data.availableDays }),
+        ...(data.timeSlots && { timeSlots: data.timeSlots }),
+        ...(data.commStyle && { commStyle: data.commStyle }),
+        ...(isOnboardingComplete && { onboardingCompleted: true }),
       },
     });
 
     // Invalidate cache
     await cacheService.del(`user:${userId}`);
 
-    logger.info(`Profile updated for user ${userId}`);
+    logger.info(`Profile updated for user ${userId}${isOnboardingComplete ? ' (onboarding completed)' : ''}`);
 
     return updatedProfile;
   }

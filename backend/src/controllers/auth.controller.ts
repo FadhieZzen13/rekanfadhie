@@ -176,6 +176,47 @@ export class AuthController {
 
   /**
    * @swagger
+   * /api/v1/auth/dev-verify:
+   *   post:
+   *     summary: Manually verify email (Development only)
+   *     tags: [Authentication]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required:
+   *               - email
+   *             properties:
+   *               email:
+   *                 type: string
+   *     responses:
+   *       200:
+   *         description: Email verified manually
+   *       400:
+   *         description: Invalid request
+   */
+  devVerifyEmail = asyncHandler(
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      if (process.env.NODE_ENV !== 'development') {
+        throw new AppError('This endpoint is only available in development mode', 403);
+      }
+
+      const { email } = req.body;
+
+      const user = await this.authService.devVerifyEmail(email);
+
+      res.status(200).json({
+        success: true,
+        message: `Email ${email} verified manually in development mode`,
+        data: user,
+      });
+    }
+  );
+
+  /**
+   * @swagger
    * /api/v1/auth/refresh-token:
    *   post:
    *     summary: Refresh access token

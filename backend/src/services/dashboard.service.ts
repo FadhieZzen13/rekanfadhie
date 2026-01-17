@@ -5,6 +5,11 @@ import { logger } from '../utils/logger';
 
 export class DashboardService {
   async getStudentDashboard(studentId: string) {
+    // Validate studentId
+    if (!studentId) {
+      throw new AppError('Student ID is required', 400);
+    }
+
     const cacheKey = `student-dashboard:${studentId}`;
     const cached = await cacheService.get(cacheKey);
 
@@ -63,10 +68,13 @@ export class DashboardService {
       take: 10,
     });
 
-    // Get mentor recommendations
-    const preferences = await prisma.matchingPreference.findUnique({
-      where: { userId: studentId },
-    });
+    // Get mentor recommendations (only if studentId is valid)
+    let preferences = null;
+    if (studentId) {
+      preferences = await prisma.matchingPreference.findUnique({
+        where: { userId: studentId },
+      });
+    }
 
     let recommendations: any[] = [];
     if (preferences && preferences.preferredSkills.length > 0) {
@@ -144,6 +152,11 @@ export class DashboardService {
   }
 
   async getMentorDashboard(userId: string) {
+    // Validate userId
+    if (!userId) {
+      throw new AppError('User ID is required', 400);
+    }
+
     const cacheKey = `mentor-dashboard:${userId}`;
     const cached = await cacheService.get(cacheKey);
 
@@ -290,10 +303,19 @@ export class DashboardService {
         description: b.description,
         createdAt: b.createdAt,
       })),
-      currentStudents: currentStudents.map(b => ({
-        student: b.student,
-        totalSessions: 1, // TODO: Calculate actual count
-        lastSession: b.updatedAt,
+      currentStudents: await Promise.all(currentStudents.map(async b => {
+        const totalSessions = await prisma.booking.count({
+          where: {
+            mentorId: userId,
+            studentId: b.studentId,
+            status: 'COMPLETED'
+          }
+        });
+        return {
+          student: b.student,
+          totalSessions,
+          lastSession: b.updatedAt,
+        };
       })),
       recentActivities,
       monthlyStats: this.aggregateMonthlyStats(monthlyBookings),

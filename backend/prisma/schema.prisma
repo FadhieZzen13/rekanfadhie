@@ -64,17 +64,33 @@ model User {
 }
 
 model Profile {
-  id          String   @id @default(uuid())
-  userId      String   @unique
-  fullName    String
-  bio         String?  @db.Text
-  avatarUrl   String?
-  phone       String?
-  location    String?
-  dateOfBirth DateTime?
-  interests   String[] // Array of interests
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  fullName      String
+  bio           String?  @db.Text
+  avatarUrl     String?
+  phone         String?
+  location      String?
+  dateOfBirth   DateTime?
+  
+  // Student-specific fields from onboarding
+  studentId     String?  // University student ID
+  faculty       String?
+  year          String?
+  interests     String[] // Array of interests
+  aboutYou      String?  @db.Text
+  challenges    String[] // Array of challenges
+  otherChallenge String?
+  personality   String?  // Introvert, Ambivert, Extrovert
+  availableDays String[] // Array of available days
+  timeSlots     String[] // Array of preferred time slots
+  commStyle     String[] // Array of preferred communication styles
+  
+  // Onboarding status
+  onboardingCompleted Boolean @default(false)
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -265,7 +281,6 @@ model MatchingPreference {
   id               String   @id @default(uuid())
   userId           String   @unique
   preferredSkills  String[] // Skills looking for in a mentor
-  budget           Json // { min: number, max: number }
   learningGoals    String[] // Array of learning goals
   availability     Json // Preferred time slots
   preferredLanguages String[]

@@ -22,63 +22,6 @@ export const refreshTokens = new Map<string, any>();
 
 type Role = 'STUDENT' | 'MENTOR';
 
-// Initialize mock users for development
-async function initializeMockUsers() {
-  if (users.size === 0 && process.env.NODE_ENV === 'development') {
-    const mockUsers = [
-      {
-        id: 'mock-student-1',
-        email: 'student@test.com',
-        password: await bcrypt.hash('Test1234', 10),
-        role: 'STUDENT' as Role,
-        isVerified: true,
-        fullName: 'Test Student',
-      },
-      {
-        id: 'mock-mentor-1',
-        email: 'mentor@test.com',
-        password: await bcrypt.hash('Test1234', 10),
-        role: 'MENTOR' as Role,
-        isVerified: true,
-        fullName: 'Test Mentor',
-      },
-    ];
-
-    for (const mockUser of mockUsers) {
-      const { fullName, ...userData } = mockUser;
-      users.set(mockUser.id, {
-        ...userData,
-        verificationToken: null,
-        resetToken: null,
-        resetTokenExpiry: null,
-        lastLogin: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-
-      profiles.set(`profile-${mockUser.id}`, {
-        id: `profile-${mockUser.id}`,
-        userId: mockUser.id,
-        fullName,
-        bio: null,
-        avatarUrl: null,
-        phone: null,
-        location: null,
-        dateOfBirth: null,
-        interests: [],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-    }
-
-    logger.info('✅ Mock users initialized:');
-    logger.info('   - student@test.com / Test1234 (STUDENT)');
-    logger.info('   - mentor@test.com / Test1234 (MENTOR)');
-  }
-}
-
-initializeMockUsers();
-
 export class AuthService {
   private dbService: AuthServiceDatabase | null = null;
 
@@ -353,6 +296,40 @@ export class AuthService {
         accessToken,
         refreshToken,
       },
+    };
+  }
+
+  async devVerifyEmail(email: string) {
+    if (this.dbService) {
+      return this.dbService.devVerifyEmail(email);
+    }
+
+    // In-memory implementation
+    let user: any | null = null;
+    for (const u of users.values()) {
+      if (u.email === email) {
+        user = u;
+        break;
+      }
+    }
+
+    if (!user) {
+      throw new AppError('User not found', 404);
+    }
+
+    if (user.isVerified) {
+      throw new AppError('Email already verified', 400);
+    }
+
+    user.isVerified = true;
+    user.verificationToken = null;
+
+    logger.info(`🔧 DEV MODE: Manually verified ${email}`);
+
+    return {
+      id: user.id,
+      email: user.email,
+      isVerified: true,
     };
   }
 

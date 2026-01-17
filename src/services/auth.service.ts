@@ -16,8 +16,10 @@ export interface AuthResponse {
   success: boolean;
   data: {
     user: any;
-    accessToken: string;
-    refreshToken: string;
+    tokens: {
+      accessToken: string;
+      refreshToken: string;
+    };
   };
 }
 
@@ -25,9 +27,9 @@ export const authService = {
   async register(data: RegisterData) {
     const response = await apiClient.post<AuthResponse>('/auth/register', data);
     if (response.data.success) {
-      const { accessToken, refreshToken, user } = response.data.data;
-      localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('refreshToken', refreshToken);
+      const { user, tokens } = response.data.data;
+      localStorage.setItem('accessToken', tokens.accessToken);
+      localStorage.setItem('refreshToken', tokens.refreshToken);
       localStorage.setItem('user', JSON.stringify(user));
     }
     return response.data;
@@ -36,9 +38,9 @@ export const authService = {
   async login(data: LoginData) {
     const response = await apiClient.post<AuthResponse>('/auth/login', data);
     if (response.data.success) {
-      const { accessToken, refreshToken, user } = response.data.data;
-      localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('refreshToken', refreshToken);
+      const { user, tokens } = response.data.data;
+      localStorage.setItem('accessToken', tokens.accessToken);
+      localStorage.setItem('refreshToken', tokens.refreshToken);
       localStorage.setItem('user', JSON.stringify(user));
     }
     return response.data;

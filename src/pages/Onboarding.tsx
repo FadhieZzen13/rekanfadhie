@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Navbar } from "@/components/layout/Navbar";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles } from "lucide-react";
-import { UPM_FACULTIES, INTERESTS, CHALLENGES } from "@/data/mockData";
+import { constantsService } from "@/services/constants.service";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { userService } from "@/services/user.service";
+import { useAuth } from "@/contexts/AuthContext";
 
 const STEPS = [
   { id: 1, title: "Basic Info", description: "Tell us about yourself" },
@@ -20,8 +20,12 @@ const TIME_SLOTS = ["Morning (8am-12pm)", "Afternoon (12pm-5pm)", "Evening (5pm-
 const COMM_STYLES = ["Text Chat", "Voice Calls", "Video Calls"];
 
 export default function Onboarding() {
+  const { user } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [faculties, setFaculties] = useState<string[]>([]);
+  const [interests, setInterests] = useState<string[]>([]);
+  const [challenges, setChallenges] = useState<string[]>([]);
   const [formData, setFormData] = useState({
     fullName: "",
     studentId: "",
@@ -39,6 +43,56 @@ export default function Onboarding() {
   });
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        // Load constants and user profile in parallel
+        const [fac, int, chal, profile] = await Promise.all([
+          constantsService.getFaculties(),
+          constantsService.getInterests(),
+          constantsService.getChallenges(),
+          userService.getProfile().catch(() => null),
+        ]);
+        setFaculties(fac);
+        setInterests(int);
+        setChallenges(chal);
+        
+        // Pre-fill form with existing profile data and email from auth
+        if (profile) {
+          const p = profile.profile || {};
+          const userEmail = profile.email || user?.email || "";
+          const userName = p.fullName || user?.profile?.fullName || "";
+          
+          setFormData(prev => ({
+            ...prev,
+            fullName: userName || prev.fullName,
+            email: userEmail, // Email from registration
+            studentId: p.studentId || prev.studentId,
+            faculty: p.faculty || prev.faculty,
+            year: p.year || prev.year,
+            interests: p.interests?.length ? p.interests : prev.interests,
+            aboutYou: p.aboutYou || prev.aboutYou,
+            challenges: p.challenges?.length ? p.challenges : prev.challenges,
+            otherChallenge: p.otherChallenge || prev.otherChallenge,
+            personality: p.personality || prev.personality,
+            availableDays: p.availableDays?.length ? p.availableDays : prev.availableDays,
+            timeSlots: p.timeSlots?.length ? p.timeSlots : prev.timeSlots,
+            commStyle: p.commStyle?.length ? p.commStyle : prev.commStyle,
+          }));
+          
+          // If onboarding already completed, redirect to dashboard
+          if (p.onboardingCompleted) {
+            navigate('/dashboard');
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load data:', error);
+      }
+    };
+    loadData();
+  }, [navigate, user]);
 
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -205,10 +259,11 @@ export default function Onboarding() {
           <input
             type="email"
             value={formData.email}
-            onChange={(e) => handleInputChange("email", e.target.value)}
-            className="w-full px-3 py-2 border-2 border-foreground rounded-lg bg-background focus:ring-2 focus:ring-primary focus:outline-none text-sm"
-            placeholder="your.email@student.upm.edu.my"
+            readOnly
+            disabled
+            className="w-full px-3 py-2 border-2 border-foreground rounded-lg bg-muted text-muted-foreground cursor-not-allowed text-sm"
           />
+          <p className="text-xs text-muted-foreground mt-1">Email from registration (cannot be changed)</p>
         </div>
       </div>
       <div>
@@ -219,7 +274,7 @@ export default function Onboarding() {
           className="w-full px-3 py-2 border-2 border-foreground rounded-lg bg-background focus:ring-2 focus:ring-primary focus:outline-none text-sm"
         >
           <option value="">Select your faculty</option>
-          {UPM_FACULTIES.map((faculty) => (
+          {faculties.map((faculty) => (
             <option key={faculty} value={faculty}>
               {faculty}
             </option>
@@ -253,7 +308,7 @@ export default function Onboarding() {
       <div>
         <label className="block font-display font-bold text-xs mb-2">What are you interested in?</label>
         <div className="grid grid-cols-2 gap-2">
-          {INTERESTS.map((interest) => (
+          {interests.map((interest) => (
             <button
               key={interest}
               onClick={() => handleArrayToggle("interests", interest)}
@@ -305,7 +360,7 @@ export default function Onboarding() {
           What challenges are you facing?
         </label>
         <div className="grid grid-cols-2 gap-2">
-          {CHALLENGES.map((challenge) => (
+          {challenges.map((challenge) => (
             <button
               key={challenge}
               onClick={() => handleArrayToggle("challenges", challenge)}
@@ -430,7 +485,19 @@ export default function Onboarding() {
 
   return (
     <div className="min-h-screen bg-cream">
-      <Navbar />
+      {/* No Navbar - user cannot navigate away during onboarding */}
+      {/* Logo Header */}
+      <header className="py-4 border-b-3 border-foreground bg-background">
+        <div className="container flex items-center justify-center">
+          <div className="flex items-center gap-2">
+            <div className="w-10 h-10 bg-primary border-2 border-foreground rounded-lg flex items-center justify-center shadow-brutal-black">
+              <span className="font-display font-bold text-lg text-primary-foreground">R</span>
+            </div>
+            <span className="font-display font-bold text-xl">Rekan</span>
+          </div>
+        </div>
+      </header>
+      
       <main className="container py-4 pb-6">
         <div className="max-w-xl mx-auto">
           {/* Header */}

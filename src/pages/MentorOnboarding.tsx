@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/layout/Navbar";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, Check, Loader2, Upload, GraduationCap } from "lucide-react";
-import { UPM_FACULTIES } from "@/data/mockData";
+import { constantsService } from "@/services/constants.service";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 
@@ -38,6 +38,7 @@ const TIMES = ["Morning", "Afternoon", "Evening"];
 export default function MentorOnboarding() {
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [faculties, setFaculties] = useState<string[]>([]);
   const [formData, setFormData] = useState({
     fullName: "",
     studentId: "",
@@ -63,6 +64,18 @@ export default function MentorOnboarding() {
   });
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const loadFaculties = async () => {
+      try {
+        const fac = await constantsService.getFaculties();
+        setFaculties(fac);
+      } catch (error) {
+        console.error('Failed to load faculties:', error);
+      }
+    };
+    loadFaculties();
+  }, []);
 
   const handleInputChange = (field: string, value: string | boolean | File | null) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -196,7 +209,7 @@ export default function MentorOnboarding() {
           className="w-full px-3 py-2.5 border-2 border-foreground rounded-lg bg-background focus:ring-2 focus:ring-primary focus:outline-none text-sm"
         >
           <option value="">Select your faculty</option>
-          {UPM_FACULTIES.map((faculty) => (
+          {faculties.map((faculty) => (
             <option key={faculty} value={faculty}>{faculty}</option>
           ))}
         </select>

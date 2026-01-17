@@ -3,7 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
-import { MENTORS } from "@/data/mockData";
+import { matchingService } from "@/services/matching.service";
+import { userService } from "@/services/user.service";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { useAuth } from "@/contexts/AuthContext";
 import { 
@@ -30,6 +31,7 @@ export default function MentorMatching() {
   const [progress, setProgress] = useState(0);
   const [sortBy, setSortBy] = useState("match");
   const [savedMentors, setSavedMentors] = useState<string[]>([]);
+  const [recommendations, setRecommendations] = useState<any[]>([]);
 
   const handleConnect = (_mentorId: string, mentorName: string) => {
     if (!isVerified) {
@@ -54,23 +56,61 @@ export default function MentorMatching() {
   };
 
   useEffect(() => {
-    // Skip loading animation if not authenticated
-    if (!isVerified) {
-      setIsLoading(false);
-      return;
-    }
+    const fetchRecommendations = async () => {
+      if (!isVerified) {
+        setIsLoading(false);
+        return;
+      }
 
-    const timer = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(timer);
-          setTimeout(() => setIsLoading(false), 500);
-          return 100;
+      try {
+        const timer = setInterval(() => {
+          setProgress((prev) => Math.min(prev + 2, 90));
+        }, 50);
+
+        // Get user profile to use their preferences
+        let preferences: any = {
+          skills: [],
+          experienceLevel: "ANY",
+          languages: ["English"],
+        };
+        
+        try {
+          const profile = await userService.getProfile();
+          if (profile?.profile) {
+            // Use all onboarding data for matching
+            preferences = {
+              skills: profile.profile.interests || [],
+              experienceLevel: "ANY",
+              languages: ["English", "Indonesian"],
+              // Onboarding data for enhanced matching
+              faculty: profile.profile.faculty,
+              interests: profile.profile.interests || [],
+              challenges: profile.profile.challenges || [],
+              personality: profile.profile.personality,
+              commStyle: profile.profile.commStyle,
+              availableDays: profile.profile.availableDays || [],
+              timeSlots: profile.profile.timeSlots || [],
+            };
+          }
+        } catch (err) {
+          console.log('Could not load profile preferences, using defaults');
         }
-        return prev + 2;
-      });
-    }, 50);
-    return () => clearInterval(timer);
+
+        const data = await matchingService.getRecommendations(preferences);
+
+        setRecommendations(data || []);
+        clearInterval(timer);
+        setProgress(100);
+        setTimeout(() => setIsLoading(false), 500);
+      } catch (error) {
+        console.error('Failed to fetch recommendations:', error);
+        setRecommendations([]);
+        setProgress(100);
+        setTimeout(() => setIsLoading(false), 500);
+      }
+    };
+
+    fetchRecommendations();
   }, [isVerified]);
 
   const toggleSave = (id: string) => {
@@ -79,9 +119,9 @@ export default function MentorMatching() {
     );
   };
 
-  const sortedMentors = [...MENTORS].sort((a, b) => {
-    if (sortBy === "match") return (b.matchPercentage || 0) - (a.matchPercentage || 0);
-    if (sortBy === "rating") return b.stats.rating - a.stats.rating;
+  const sortedMentors = [...recommendations].sort((a, b) => {
+    if (sortBy === "match") return (b.matchScore || 0) - (a.matchScore || 0);
+    if (sortBy === "rating") return (b.mentor?.rating || 0) - (a.mentor?.rating || 0);
     return 0;
   });
 
@@ -142,7 +182,9 @@ export default function MentorMatching() {
             <>
               <div className="inline-flex items-center gap-2 bg-primary text-primary-foreground border-3 border-foreground rounded-full px-4 py-2 mb-6">
                 <CheckCircle size={18} />
-                <span className="font-display font-bold text-sm">3 Great Matches Found!</span>
+                <span className="font-display font-bold text-sm">
+                  {sortedMentors.length} Great Match{sortedMentors.length !== 1 ? 'es' : ''} Found!
+                </span>
               </div>
               <h1 className="text-display-1 font-display mb-4">Your Mentor Matches</h1>
               <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
@@ -204,35 +246,46 @@ export default function MentorMatching() {
 
         {/* Mentor Cards */}
         <div className="grid lg:grid-cols-3 gap-8 mb-12">
-          {sortedMentors.slice(0, isVerified ? 3 : sortedMentors.length).map((mentor, index) => (
+          {sortedMentors.length === 0 && !isLoading && (
+            <div className="col-span-3 text-center brutal-card py-12">
+              <User size={48} className="mx-auto mb-4 text-muted-foreground" />
+              <p className="text-lg font-medium mb-2">No mentors found</p>
+              <p className="text-muted-foreground">Try adjusting your preferences or check back later</p>
+            </div>
+          )}
+          {sortedMentors.slice(0, isVerified ? sortedMentors.length : 6).map((item, index) => {
+            const mentorData = item.mentor;
+            const mentorProfile = mentorData?.profile;
+            
+            return (
             <div
-              key={mentor.id}
+              key={mentorData?.id || index}
               className={cn(
                 "brutal-card group relative opacity-0 animate-fade-in",
-                index === 0 && "shadow-brutal-lime",
-                index === 1 && "shadow-brutal-pink",
-                index === 2 && "shadow-brutal-purple"
+                index % 3 === 0 && "shadow-brutal-lime",
+                index % 3 === 1 && "shadow-brutal-pink",
+                index % 3 === 2 && "shadow-brutal-purple"
               )}
               style={{ animationDelay: `${index * 150}ms` }}
             >
               {/* Match Badge */}
-              {isVerified && (
+              {isVerified && item.matchScore && (
                 <div className="absolute -top-4 -right-4 bg-foreground text-background px-4 py-2 rounded-xl border-3 border-foreground font-display font-bold">
-                  {mentor.matchPercentage}% Match
+                  {Math.round(item.matchScore * 100)}% Match
                 </div>
               )}
 
               {/* Save Button */}
               {isVerified && (
                 <button
-                  onClick={() => toggleSave(mentor.id)}
+                  onClick={() => toggleSave(mentorData?.id)}
                   className="absolute top-4 left-4 p-2 bg-background border-2 border-foreground rounded-lg hover:bg-muted transition-colors"
                 >
                   <Heart
                     size={18}
                     className={cn(
                       "transition-colors",
-                      savedMentors.includes(mentor.id)
+                      savedMentors.includes(mentorData?.id)
                         ? "fill-hot-pink text-hot-pink"
                         : "text-foreground"
                     )}
@@ -242,32 +295,37 @@ export default function MentorMatching() {
 
               {/* Profile Photo */}
               <div className="flex justify-center mb-6">
-                <div className="w-28 h-28 rounded-full border-4 border-foreground overflow-hidden shadow-brutal-black">
-                  <img
-                    src={mentor.photo}
-                    alt={mentor.name}
-                    className="w-full h-full object-cover"
-                  />
+                <div className="w-28 h-28 rounded-full border-4 border-foreground overflow-hidden shadow-brutal-black bg-muted">
+                  {mentorProfile?.avatarUrl ? (
+                    <img
+                      src={mentorProfile.avatarUrl}
+                      alt={mentorProfile?.fullName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <User size={48} className="text-muted-foreground" />
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Info */}
               <div className="text-center mb-6">
-                <h3 className="text-display-4 font-display mb-1">{mentor.name}</h3>
-                <p className="text-sm text-muted-foreground mb-2">{mentor.faculty}</p>
-                <p className="text-sm font-medium">Year {mentor.year} • {mentor.program.split('(')[0]}</p>
+                <h3 className="text-display-4 font-display mb-1">
+                  {mentorProfile?.fullName || 'Mentor'}
+                </h3>
+                <p className="text-sm text-muted-foreground mb-2">
+                  {mentorProfile?.location || 'UPM'}
+                </p>
+                <p className="text-sm font-medium">
+                  {mentorData?.yearsExperience} years experience
+                </p>
                 
                 {/* Status */}
                 <div className="flex items-center justify-center gap-2 mt-3">
-                  <span
-                    className={cn(
-                      "w-3 h-3 rounded-full",
-                      mentor.status === "available" && "bg-primary",
-                      mentor.status === "busy" && "bg-bright-yellow",
-                      mentor.status === "away" && "bg-muted"
-                    )}
-                  />
-                  <span className="text-sm capitalize">{mentor.status}</span>
+                  <span className="w-3 h-3 rounded-full bg-primary" />
+                  <span className="text-sm">Available</span>
                 </div>
               </div>
 
@@ -278,42 +336,60 @@ export default function MentorMatching() {
                     key={i}
                     size={18}
                     className={cn(
-                      i < Math.floor(mentor.stats.rating)
+                      i < Math.floor(mentorData?.rating || 0)
                         ? "fill-bright-yellow text-bright-yellow"
                         : "text-muted"
                     )}
                   />
                 ))}
-                <span className="ml-2 font-display font-bold">{mentor.stats.rating}</span>
+                <span className="ml-2 font-display font-bold">{mentorData?.rating?.toFixed(1) || 'N/A'}</span>
                 <span className="text-sm text-muted-foreground">
-                  ({mentor.stats.menteesHelped} mentees)
+                  ({mentorData?.totalReviews || 0} reviews)
                 </span>
               </div>
 
               {/* Expertise Tags */}
-              <div className="flex flex-wrap justify-center gap-2 mb-6">
-                {mentor.expertise.slice(0, 3).map((exp) => (
-                  <span
-                    key={exp}
-                    className="px-3 py-1 bg-muted border-2 border-foreground rounded-full text-xs font-medium"
-                  >
-                    {exp}
-                  </span>
-                ))}
-              </div>
+              {mentorData?.expertise && mentorData.expertise.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2 mb-6">
+                  {mentorData.expertise.slice(0, 3).map((exp: string, i: number) => (
+                    <span
+                      key={i}
+                      className="px-3 py-1 bg-muted border-2 border-foreground rounded-full text-xs font-medium"
+                    >
+                      {exp}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {/* Match Reasons */}
-              {isVerified && (
+              {isVerified && item.matchFactors && (
                 <div className="bg-muted border-2 border-foreground rounded-xl p-4 mb-6">
-                  <p className="text-sm font-medium mb-2">Why we matched you:</p>
+                  <p className="text-sm font-medium mb-2">Match breakdown:</p>
                   <ul className="text-sm text-muted-foreground space-y-1">
-                    {mentor.matchReasons?.map((reason, i) => (
-                      <li key={i} className="flex items-center gap-2">
-                        <CheckCircle size={14} className="text-primary flex-shrink-0" />
-                        {reason}
+                    <li className="flex items-center justify-between">
+                      <span>Skills match:</span>
+                      <span className="font-bold">{Math.round(item.matchFactors.skillsMatch * 100)}%</span>
+                    </li>
+                    <li className="flex items-center justify-between">
+                      <span>Rating:</span>
+                      <span className="font-bold">{Math.round(item.matchFactors.ratingScore * 100)}%</span>
+                    </li>
+                    {item.matchFactors.languageMatch > 0 && (
+                      <li className="flex items-center justify-between">
+                        <span>Language match:</span>
+                        <span className="font-bold">{Math.round(item.matchFactors.languageMatch * 100)}%</span>
                       </li>
-                    ))}
+                    )}
                   </ul>
+                </div>
+              )}
+
+              {/* Price */}
+              {mentorData?.hourlyRate && (
+                <div className="text-center mb-4">
+                  <span className="font-display font-bold text-xl">{mentorData.currency} {mentorData.hourlyRate}</span>
+                  <span className="text-sm text-muted-foreground">/hour</span>
                 </div>
               )}
 
@@ -322,25 +398,26 @@ export default function MentorMatching() {
                 <Button 
                   variant="hero" 
                   className="flex-1"
-                  onClick={() => handleConnect(mentor.id, mentor.name)}
+                  onClick={() => handleConnect(mentorData?.id, mentorProfile?.fullName || 'Mentor')}
                 >
                   <MessageCircle size={18} />
                   Connect
                 </Button>
                 <Button 
                   variant="outline"
-                  onClick={() => handleMessage(mentor.id)}
+                  onClick={() => handleMessage(mentorData?.id)}
                 >
                   <Send size={18} />
                 </Button>
                 <Button variant="outline" asChild>
-                  <Link to={`/mentor/${mentor.id}`}>
+                  <Link to={`/mentor/${mentorData?.id}`}>
                     <User size={18} />
                   </Link>
                 </Button>
               </div>
             </div>
-          ))}
+          );
+        })}
         </div>
 
         {/* Additional Options */}

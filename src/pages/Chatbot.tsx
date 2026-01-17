@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Button } from "@/components/ui/button";
-import { SUGGESTED_PROMPTS, EMERGENCY_CONTACTS } from "@/data/mockData";
+import { constantsService } from "@/services/constants.service";
+import { chatbotService } from "@/services/chatbot.service";
+import { userService } from "@/services/user.service";
+import { useAuth } from "@/contexts/AuthContext";
 import { PageTransition } from "@/components/layout/PageTransition";
 import {
   Send,
@@ -41,20 +44,54 @@ const QUICK_ACTIONS = [
   { icon: Building, label: "Services", color: "bg-primary" },
 ];
 
-const AI_RESPONSES: Record<string, string> = {
-  "where is the library": "The Sultan Abdul Samad Library is located at the heart of UPM's main campus. From the main gate, head straight along Persiaran Universiti, pass the Chancellor's Hall (Dewan Canselor), and you'll see the iconic library building on your left.\n\n**Opening Hours:**\n- Monday-Friday: 8am - 10pm\n- Saturday-Sunday: 9am - 6pm\n\nThe library has 6 floors with quiet study zones, group discussion rooms, and a 24-hour reading room during exam periods. Don't forget your student ID to access the facilities!",
-  "how do i register for courses": "Course registration at UPM is done through the **Academic Information System (AIS)**. Here's a quick guide:\n\n1. Log in to AIS at ais.upm.edu.my\n2. Navigate to 'Course Registration'\n3. Select your semester\n4. Search and add courses\n5. Submit and wait for advisor approval\n\n**Important Dates:**\n- Registration opens: First week of semester\n- Add/Drop period: First 2 weeks\n\nTip: Have a backup list ready as popular courses fill up fast! If you're having trouble, visit the Student Affairs office in the Admin Building.",
-  "i'm feeling stressed about exams": "I'm sorry you're feeling stressed – exam pressure is real, and you're not alone in this. Here are some things that might help:\n\n**Immediate Relief:**\n- Take a 10-minute break right now\n- Try the 4-7-8 breathing technique\n- Go for a short walk outside\n\n**Study Strategies:**\n- Break your studying into 25-minute chunks (Pomodoro)\n- Focus on understanding, not memorizing\n- Form a study group for support\n\n**Campus Resources:**\n- **Counseling Center**: Free confidential support\n- **Peer Support Groups**: Meet others going through the same thing\n- **Health Center**: If stress is affecting your physical health\n\nRemember: Your worth isn't defined by your grades. Would you like me to help you find a study plan or connect with counseling services?",
-  "default": "I'd be happy to help with that! At UPM, there are many resources available to support you. Could you tell me more specifically what you're looking for? I can help with:\n\n- Campus navigation and facilities\n- Academic procedures and registration\n- Student services and support\n- Events and activities\n- Mental health resources\n\nJust ask, and I'll point you in the right direction!",
-};
-
 export default function Chatbot() {
+  const { isAuthenticated } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [suggestedPrompts, setSuggestedPrompts] = useState<string[]>([]);
+  const [emergencyContacts, setEmergencyContacts] = useState<any[]>([]);
+  const [userProfile, setUserProfile] = useState<any>(null);
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [prompts, contacts] = await Promise.all([
+          constantsService.getSuggestedPrompts(),
+          constantsService.getEmergencyContacts(),
+        ]);
+        setSuggestedPrompts(prompts);
+        setEmergencyContacts(contacts);
+        
+        // Load user profile for personalized responses
+        if (isAuthenticated) {
+          try {
+            const profile = await userService.getProfile();
+            setUserProfile(profile);
+            
+            // Load chat history
+            const history = await chatbotService.getHistory();
+            if (history.messages?.length > 0) {
+              setMessages(history.messages.map((m: any) => ({
+                id: m.id,
+                role: m.role,
+                content: m.content,
+                timestamp: new Date(m.createdAt),
+              })));
+            }
+          } catch (err) {
+            console.log('Could not load profile or history');
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load constants:', error);
+      }
+    };
+    loadData();
+  }, [isAuthenticated]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -63,16 +100,6 @@ export default function Chatbot() {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
-
-  const getAIResponse = (userMessage: string): string => {
-    const lowerMessage = userMessage.toLowerCase();
-    for (const [key, response] of Object.entries(AI_RESPONSES)) {
-      if (key !== "default" && lowerMessage.includes(key)) {
-        return response;
-      }
-    }
-    return AI_RESPONSES.default;
-  };
 
   const sendMessage = async (text: string) => {
     if (!text.trim()) return;
@@ -88,18 +115,40 @@ export default function Chatbot() {
     setInput("");
     setIsTyping(true);
 
-    // Simulate AI thinking time
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
-    const aiMessage: Message = {
-      id: (Date.now() + 1).toString(),
-      role: "assistant",
-      content: getAIResponse(text),
-      timestamp: new Date(),
-    };
-
-    setIsTyping(false);
-    setMessages((prev) => [...prev, aiMessage]);
+    try {
+      // Call real API if authenticated, otherwise use fallback
+      if (isAuthenticated) {
+        const response = await chatbotService.sendMessage(text);
+        const aiMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          role: "assistant",
+          content: response.message,
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, aiMessage]);
+      } else {
+        // Fallback for unauthenticated users
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const aiMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          role: "assistant",
+          content: "Please sign in to get personalized assistance. I can help you with campus navigation, academic advice, mental health support, and more!",
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, aiMessage]);
+      }
+    } catch (error) {
+      console.error('Failed to send message:', error);
+      const errorMessage: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: "I'm sorry, I'm having trouble responding right now. Please try again later.",
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, errorMessage]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -195,7 +244,7 @@ export default function Chatbot() {
                 
                 {/* Suggested Prompts */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
-                  {SUGGESTED_PROMPTS.map((prompt) => (
+                  {suggestedPrompts.map((prompt) => (
                     <button
                       key={prompt}
                       onClick={() => sendMessage(prompt)}
@@ -357,7 +406,7 @@ export default function Chatbot() {
                   Emergency
                 </h3>
                 <div className="space-y-3">
-                  {EMERGENCY_CONTACTS.map((contact) => (
+                  {emergencyContacts.map((contact) => (
                     <div key={contact.name} className="flex justify-between items-center text-sm">
                       <span className="font-medium">{contact.name}</span>
                       <a

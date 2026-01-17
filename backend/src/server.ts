@@ -24,6 +24,7 @@ import chatbotRoutes from './routes/chatbot.routes';
 import notificationRoutes from './routes/notification.routes';
 import settingsRoutes from './routes/settings.routes';
 import publicRoutes from './routes/public.routes';
+import constantsRoutes from './routes/constants.routes';
 
 dotenv.config();
 
@@ -74,6 +75,7 @@ app.use(`/api/${API_VERSION}/matching`, matchingRoutes);
 app.use(`/api/${API_VERSION}/chatbot`, chatbotRoutes);
 app.use(`/api/${API_VERSION}/settings`, settingsRoutes);
 app.use(`/api/${API_VERSION}/notifications`, notificationRoutes);
+app.use(`/api/${API_VERSION}/constants`, constantsRoutes);
 app.use(`/api/${API_VERSION}`, publicRoutes);
 
 // 404 Handler

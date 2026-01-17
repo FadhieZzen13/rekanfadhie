@@ -71,7 +71,13 @@ export function Navbar() {
       setTimeout(() => {
         const currentUser = authService.getCurrentUser();
         if (currentUser?.role === "STUDENT") {
-          window.location.href = "/dashboard";
+          // Check if onboarding is completed
+          const onboardingCompleted = currentUser?.profile?.onboardingCompleted;
+          if (!onboardingCompleted) {
+            window.location.href = "/onboarding";
+          } else {
+            window.location.href = "/dashboard";
+          }
         } else if (currentUser?.role === "MENTOR") {
           window.location.href = "/mentor-dashboard";
         } else {
@@ -127,6 +133,7 @@ export function Navbar() {
     setIsLoading(true);
     try {
       const registeredEmail = registerForm.email;
+      const registeredRole = registerForm.role;
       
       // Store email in localStorage for verification page
       localStorage.setItem('pendingVerificationEmail', registeredEmail);
@@ -135,8 +142,8 @@ export function Navbar() {
       setShowRegisterDialog(false);
       toast({
         title: "Account created!",
-        description: `Verification email sent to ${registeredEmail}. Please check your inbox and spam folder.`,
-        duration: 8000,
+        description: "Welcome! Let's set up your profile.",
+        duration: 5000,
       });
       // Reset form
       setRegisterForm({
@@ -145,7 +152,15 @@ export function Navbar() {
         password: "",
         role: "STUDENT",
       });
-      // Don't navigate yet - wait for email verification
+      
+      // Redirect to onboarding after successful registration
+      setTimeout(() => {
+        if (registeredRole === "STUDENT") {
+          window.location.href = "/onboarding";
+        } else if (registeredRole === "MENTOR") {
+          window.location.href = "/mentor-onboarding";
+        }
+      }, 100);
     } catch (error: any) {
       toast({
         title: "Registration failed",

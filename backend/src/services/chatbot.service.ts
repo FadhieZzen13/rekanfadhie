@@ -19,6 +19,27 @@ export class ChatbotService {
   // Send message and get AI response
   async sendMessage(userId: string, message: string) {
     try {
+      // Get user profile for personalization
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        include: { profile: true },
+      });
+
+      const profile = user?.profile as any; // Type assertion for extended fields
+      
+      // Build personalized context
+      let userContext = '';
+      if (profile) {
+        const contextParts = [];
+        if (profile.fullName) contextParts.push(`Student's name: ${profile.fullName}`);
+        if (profile.faculty) contextParts.push(`Faculty: ${profile.faculty}`);
+        if (profile.year) contextParts.push(`Year: ${profile.year}`);
+        if (profile.interests?.length) contextParts.push(`Interests: ${profile.interests.join(', ')}`);
+        if (profile.challenges?.length) contextParts.push(`Challenges they face: ${profile.challenges.join(', ')}`);
+        if (profile.personality) contextParts.push(`Personality type: ${profile.personality}`);
+        userContext = contextParts.length > 0 ? `\n\nStudent Profile:\n${contextParts.join('\n')}` : '';
+      }
+
       // Get last 5 messages for context
       const history = await prisma.chatbotMessage.findMany({
         where: { userId },
@@ -44,7 +65,7 @@ export class ChatbotService {
           .map(msg => `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.content}`)
           .join('\n');
         
-        const prompt = `${SYSTEM_PROMPT}\n\nConversation History:\n${context}\n\nUser: ${message}\n\nAssistant:`;
+        const prompt = `${SYSTEM_PROMPT}${userContext}\n\nConversation History:\n${context}\n\nUser: ${message}\n\nAssistant:`;
         
         const result = await model.generateContent(prompt);
         const response = await result.response;

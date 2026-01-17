@@ -1,10 +1,12 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
-import { MENTORS } from "@/data/mockData";
+import { dashboardService } from "@/services/dashboard.service";
+import { userService } from "@/services/user.service";
 import { PageTransition } from "@/components/layout/PageTransition";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   User,
   MessageCircle,
@@ -21,28 +23,76 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const GOALS = [
-  { id: "1", text: "Attend first student organization meeting", completed: true, category: "Social" },
-  { id: "2", text: "Submit all assignments on time", completed: false, category: "Academic" },
-  { id: "3", text: "Make 5 new friends", completed: false, category: "Social" },
-  { id: "4", text: "Visit counseling center", completed: false, category: "Personal" },
-];
-
-const RECENT_CHATS = [
-  { id: "1", preview: "How do I find study groups?", time: "2h ago", unread: true },
-  { id: "2", preview: "Where's the exam hall for...", time: "1d ago", unread: false },
-  { id: "3", preview: "Campus food recommendations", time: "2d ago", unread: false },
-];
-
-const ACTIVITY_STATS = [
-  { label: "Days Active", value: 24, icon: Zap },
-  { label: "Goals Completed", value: "7/12", icon: Target },
-  { label: "Chat Interactions", value: 45, icon: MessageCircle },
-];
-
 export default function StudentDashboard() {
-  const mentor = MENTORS[0];
-  const [goals, setGoals] = useState(GOALS);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [dashboardData, setDashboardData] = useState<any>(null);
+  const [userProfile, setUserProfile] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [goals, setGoals] = useState<Array<{id: string; text: string; completed: boolean; category: string}>>([]);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [dashboard, profile] = await Promise.all([
+          dashboardService.getStudentDashboard(),
+          userService.getProfile(),
+        ]);
+        setDashboardData(dashboard);
+        setUserProfile(profile);
+        
+        // Check if onboarding is completed
+        if (profile?.profile && !profile.profile.onboardingCompleted) {
+          navigate('/onboarding');
+          return;
+        }
+        
+        // Generate goals based on user's challenges and interests
+        const generatedGoals = generateGoalsFromProfile(profile?.profile);
+        setGoals(generatedGoals);
+      } catch (error) {
+        console.error('Failed to load dashboard:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [navigate]);
+
+  // Generate personalized goals based on user profile
+  const generateGoalsFromProfile = (profile: any) => {
+    if (!profile) return [];
+    
+    const goals: Array<{id: string; text: string; completed: boolean; category: string}> = [];
+    
+    // Add goals based on challenges
+    if (profile.challenges?.includes('Academic performance')) {
+      goals.push({ id: '1', text: 'Schedule a study session with mentor', completed: false, category: 'Academic' });
+    }
+    if (profile.challenges?.includes('Time management')) {
+      goals.push({ id: '2', text: 'Create a weekly schedule', completed: false, category: 'Personal' });
+    }
+    if (profile.challenges?.includes('Career guidance')) {
+      goals.push({ id: '3', text: 'Book a career counseling session', completed: false, category: 'Career' });
+    }
+    if (profile.challenges?.includes('Mental health')) {
+      goals.push({ id: '4', text: 'Practice mindfulness for 10 minutes daily', completed: false, category: 'Wellness' });
+    }
+    if (profile.challenges?.includes('Social life')) {
+      goals.push({ id: '5', text: 'Attend one social event this week', completed: false, category: 'Social' });
+    }
+    
+    // Add default goals if none generated
+    if (goals.length === 0) {
+      goals.push(
+        { id: '1', text: 'Complete your first mentor session', completed: false, category: 'Getting Started' },
+        { id: '2', text: 'Explore available mentors', completed: false, category: 'Getting Started' },
+      );
+    }
+    
+    return goals;
+  };
 
   const toggleGoal = (id: string) => {
     setGoals((prev) =>
@@ -53,6 +103,54 @@ export default function StudentDashboard() {
   const completedGoals = goals.filter((g) => g.completed).length;
   const progressPercentage = (completedGoals / goals.length) * 100;
 
+  if (loading) {
+    return (
+      <PageTransition>
+        <div className="min-h-screen bg-cream flex flex-col">
+          <Navbar />
+          <main className="flex-1 container py-8 flex items-center justify-center">
+            <div className="text-center">
+              <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+              <p className="text-muted-foreground">Loading your dashboard...</p>
+            </div>
+          </main>
+          <Footer />
+        </div>
+      </PageTransition>
+    );
+  }
+
+  if (!dashboardData) {
+    return (
+      <PageTransition>
+        <div className="min-h-screen bg-cream flex flex-col">
+          <Navbar />
+          <main className="flex-1 container py-8">
+            <div className="brutal-card-pink text-center py-12">
+              <p className="text-lg font-medium">Unable to load dashboard data</p>
+              <Button onClick={() => window.location.reload()} className="mt-4">
+                Retry
+              </Button>
+            </div>
+          </main>
+          <Footer />
+        </div>
+      </PageTransition>
+    );
+  }
+
+  const {upcomingSessions, recentActivities, stats} = dashboardData;
+  const nextSession = upcomingSessions?.[0];
+  
+  // Get user's first name for personalized greeting
+  const userName = userProfile?.profile?.fullName?.split(' ')[0] || user?.profile?.fullName?.split(' ')[0] || 'Student';
+
+  const ACTIVITY_STATS = [
+    { label: "Total Sessions", value: stats?.totalSessions || 0, icon: Calendar },
+    { label: "Hours Completed", value: stats?.totalHours || 0, icon: Zap },
+    { label: "Active Mentors", value: stats?.activeMentors || 0, icon: User },
+  ];
+
   return (
     <PageTransition>
       <div className="min-h-screen bg-cream flex flex-col">
@@ -61,7 +159,7 @@ export default function StudentDashboard() {
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
           <div>
-            <h1 className="text-display-2 font-display mb-2">Welcome back, Ahmad!</h1>
+            <h1 className="text-display-2 font-display mb-2">Welcome back, {userName}!</h1>
             <p className="text-muted-foreground">
               {new Date().toLocaleDateString("en-US", {
                 weekday: "long",
@@ -85,32 +183,41 @@ export default function StudentDashboard() {
           {/* Main Content */}
           <div className="lg:col-span-2 space-y-8">
             {/* Mentor Connection Card */}
+            {nextSession && (
             <div className="brutal-card">
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-display-4 font-display flex items-center gap-2">
                   <User size={24} />
-                  Your Mentor Connection
+                  Your Next Session
                 </h2>
                 <span className="px-3 py-1 bg-primary border-2 border-foreground rounded-full text-sm font-bold">
-                  Active
+                  {nextSession.status}
                 </span>
               </div>
 
               <div className="flex flex-col md:flex-row gap-6">
                 <div className="flex items-center gap-4">
-                  <div className="w-20 h-20 rounded-xl border-3 border-foreground overflow-hidden shadow-brutal-lime">
-                    <img
-                      src={mentor.photo}
-                      alt={mentor.name}
-                      className="w-full h-full object-cover"
-                    />
+                  <div className="w-20 h-20 rounded-xl border-3 border-foreground overflow-hidden shadow-brutal-lime bg-muted flex items-center justify-center">
+                    {nextSession.mentor?.profile?.avatarUrl ? (
+                      <img
+                        src={nextSession.mentor.profile.avatarUrl}
+                        alt={nextSession.mentor.profile?.fullName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <User size={40} className="text-muted-foreground" />
+                    )}
                   </div>
                   <div>
-                    <h3 className="font-display font-bold text-lg">{mentor.name}</h3>
-                    <p className="text-sm text-muted-foreground">{mentor.faculty}</p>
+                    <h3 className="font-display font-bold text-lg">
+                      {nextSession.mentor?.profile?.fullName || 'Mentor'}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">{nextSession.mentor?.email}</p>
                     <div className="flex items-center gap-1 mt-1">
-                      <Star size={14} className="fill-bright-yellow text-bright-yellow" />
-                      <span className="text-sm font-medium">{mentor.stats.rating}</span>
+                      <Calendar size={14} />
+                      <span className="text-sm font-medium">
+                        {new Date(nextSession.sessionDate).toLocaleDateString()}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -120,8 +227,19 @@ export default function StudentDashboard() {
                     <Calendar size={16} />
                     Next Meeting
                   </div>
-                  <p className="font-display font-bold">Thursday, 3:00 PM</p>
-                  <p className="text-sm text-muted-foreground">Topic: Exam preparation tips</p>
+                  <p className="font-display font-bold">
+                    {new Date(nextSession.sessionDate).toLocaleString('en-US', {
+                      weekday: 'long',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Topic: {nextSession.topic || 'General mentorship'}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Duration: {nextSession.duration} minutes
+                  </p>
                 </div>
               </div>
 
@@ -140,21 +258,46 @@ export default function StudentDashboard() {
               </div>
 
               <div className="flex gap-3 mt-6">
-                <Button variant="hero" className="flex-1">
-                  <Calendar size={18} />
-                  Schedule Meeting
-                </Button>
-                <Button variant="secondary" className="flex-1">
-                  <MessageCircle size={18} />
-                  Send Message
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to={`/mentor/${mentor.id}`}>
-                    <User size={18} />
+                <Button variant="hero" className="flex-1" asChild>
+                  <Link to="/bookings">
+                    <Calendar size={18} />
+                    View Bookings
                   </Link>
                 </Button>
+                <Button variant="secondary" className="flex-1" asChild>
+                  <Link to="/messages">
+                    <MessageCircle size={18} />
+                    Send Message
+                  </Link>
+                </Button>
+                {nextSession.mentor && (
+                  <Button variant="outline" asChild>
+                    <Link to={`/mentor/${nextSession.mentorId}`}>
+                      <User size={18} />
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
+            )}
+
+            {!nextSession && (
+              <div className="brutal-card-pink">
+                <div className="text-center py-8">
+                  <Calendar size={48} className="mx-auto mb-4 text-muted-foreground" />
+                  <h3 className="font-display font-bold text-xl mb-2">No Upcoming Sessions</h3>
+                  <p className="text-muted-foreground mb-4">
+                    Start your mentorship journey by finding a mentor
+                  </p>
+                  <Button variant="hero" asChild>
+                    <Link to="/matching">
+                      <User size={18} />
+                      Find a Mentor
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {/* Goals Card */}
             <div className="brutal-card-pink">
@@ -243,32 +386,39 @@ export default function StudentDashboard() {
             {/* Recent AI Chats */}
             <div className="brutal-card-purple">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-display font-bold">Recent AI Chats</h3>
-                <Link to="/chat" className="text-sm font-bold hover:underline">
+                <h3 className="font-display font-bold">Recent Activity</h3>
+                <Link to="/messages" className="text-sm font-bold hover:underline">
                   View All
                 </Link>
               </div>
-              <div className="space-y-3">
-                {RECENT_CHATS.map((chat) => (
-                  <Link
-                    key={chat.id}
-                    to="/chat"
-                    className="block p-3 bg-background border-2 border-foreground rounded-xl hover:bg-muted transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-medium truncate flex-1">{chat.preview}</p>
-                      {chat.unread && (
-                        <span className="w-2 h-2 bg-hot-pink rounded-full flex-shrink-0" />
+              {recentActivities && recentActivities.length > 0 ? (
+                <div className="space-y-3">
+                  {recentActivities.slice(0, 3).map((activity: any) => (
+                    <div
+                      key={activity.id}
+                      className="block p-3 bg-background border-2 border-foreground rounded-xl"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-medium">{activity.type}</p>
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(activity.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      {activity.description && (
+                        <p className="text-xs text-muted-foreground mt-1">{activity.description}</p>
                       )}
                     </div>
-                    <span className="text-xs text-muted-foreground">{chat.time}</span>
-                  </Link>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground py-4 text-center">
+                  No recent activity
+                </p>
+              )}
               <Button variant="hero" className="w-full mt-4" asChild>
-                <Link to="/chat">
+                <Link to="/chatbot">
                   <MessageCircle size={18} />
-                  Start New Chat
+                  Chat with AI Assistant
                 </Link>
               </Button>
             </div>
