@@ -4,13 +4,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import Onboarding from "./pages/Onboarding";
 import MentorOnboarding from "./pages/MentorOnboarding";
 import MentorMatching from "./pages/MentorMatching";
+import MenteeMatching from "./pages/MenteeMatching";
 import MentorProfile from "./pages/MentorProfile";
 import Chatbot from "./pages/Chatbot";
 import StudentDashboard from "./pages/StudentDashboard";
@@ -21,6 +22,11 @@ import Messages from "./pages/Messages";
 import Feedback from "./pages/Feedback";
 import Profile from "./pages/Profile";
 import VerifyEmail from "./pages/VerifyEmail";
+
+const MatchingPage = () => {
+  const { user } = useAuth();
+  return user?.role === "MENTOR" ? <MentorMatching /> : <MenteeMatching />;
+};
 
 const queryClient = new QueryClient();
 
@@ -34,7 +40,7 @@ function AnimatedRoutes() {
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/onboarding" element={<ProtectedRoute requireVerified={false}><Onboarding /></ProtectedRoute>} />
         <Route path="/mentor-onboarding" element={<ProtectedRoute requiredRole="MENTOR" requireVerified={false}><MentorOnboarding /></ProtectedRoute>} />
-        <Route path="/matching" element={<MentorMatching />} />
+        <Route path="/matching" element={<MatchingPage />} />
         <Route path="/mentor/:id" element={<MentorProfile />} />
         <Route path="/chat" element={<ProtectedRoute requireVerified={false}><Chatbot /></ProtectedRoute>} />
         <Route path="/dashboard" element={<ProtectedRoute requiredRole="STUDENT" requireVerified={false}><StudentDashboard /></ProtectedRoute>} />

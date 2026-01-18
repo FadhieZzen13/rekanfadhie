@@ -179,8 +179,8 @@ export class SettingsService {
           verifiedAt: null,
           linkedinUrl: null,
           portfolioUrl: null,
-          education: null,
-          certifications: null,
+          education: [],
+          certifications: [],
           languages: [],
           responseTime: null,
           updatedAt: new Date(),
@@ -252,7 +252,6 @@ export class SettingsService {
       include: {
         profile: true,
         mentor: true,
-        settings: true,
         bookings: {
           include: {
             student: { select: { profile: { select: { fullName: true } } } },
@@ -288,14 +287,13 @@ export class SettingsService {
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
       },
-      profile: user.profile,
-      mentor: user.mentor,
-      settings: user.settings,
-      bookings: user.bookings,
-      feedbackGiven: user.feedbackGiven,
-      feedbackReceived: user.feedbackReceived,
-      notifications: user.notifications,
-      matchingPreferences: user.matchingPreferences,
+      profile: (user as any).profile,
+      mentor: (user as any).mentor,
+      bookings: (user as any).bookings,
+      feedbackGiven: (user as any).feedbackGiven,
+      feedbackReceived: (user as any).feedbackReceived,
+      notifications: (user as any).notifications,
+      matchingPreferences: (user as any).matchingPreferences,
       exportDate: new Date(),
     };
 

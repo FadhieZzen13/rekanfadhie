@@ -4,7 +4,7 @@
   "description": "Backend API for Rekan - Mentor-Mentee Matching Platform",
   "main": "dist/server.js",
   "scripts": {
-    "dev": "nodemon --exec ts-node --transpile-only src/server.ts",
+    "dev": "ts-node --transpile-only src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "prisma:generate": "prisma generate",

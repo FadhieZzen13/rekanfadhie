@@ -75,12 +75,31 @@ export default function Chatbot() {
             // Load chat history
             const history = await chatbotService.getHistory();
             if (history.messages?.length > 0) {
-              setMessages(history.messages.map((m: any) => ({
-                id: m.id,
-                role: m.role,
-                content: m.content,
-                timestamp: new Date(m.createdAt),
-              })));
+              const frontendMessages: Message[] = [];
+              const currentTime = Date.now();
+              history.messages.forEach((m: any, index: number) => {
+                // Use a stable timestamp based on the message creation time
+                const messageTimestamp = m.createdAt ? new Date(m.createdAt) : new Date(currentTime - (index * 1000));
+                // Add user message
+                if (m.message) {
+                  frontendMessages.push({
+                    id: `${m.id}-user`,
+                    role: 'user',
+                    content: m.message,
+                    timestamp: messageTimestamp,
+                  });
+                }
+                // Add assistant response
+                if (m.response) {
+                  frontendMessages.push({
+                    id: `${m.id}-assistant`,
+                    role: 'assistant',
+                    content: m.response,
+                    timestamp: messageTimestamp,
+                  });
+                }
+              });
+              setMessages(frontendMessages);
             }
           } catch (err) {
             console.log('Could not load profile or history');
@@ -104,11 +123,14 @@ export default function Chatbot() {
   const sendMessage = async (text: string) => {
     if (!text.trim()) return;
 
+    const timestamp = new Date();
+    // Generate IDs outside of render using crypto.randomUUID for better uniqueness
+    const userMessageId = `user-${crypto.randomUUID()}`;
     const userMessage: Message = {
-      id: Date.now().toString(),
+      id: userMessageId,
       role: "user",
       content: text,
-      timestamp: new Date(),
+      timestamp,
     };
 
     setMessages((prev) => [...prev, userMessage]);
@@ -120,30 +142,30 @@ export default function Chatbot() {
       if (isAuthenticated) {
         const response = await chatbotService.sendMessage(text);
         const aiMessage: Message = {
-          id: (Date.now() + 1).toString(),
+          id: `ai-${crypto.randomUUID()}`,
           role: "assistant",
           content: response.message,
-          timestamp: new Date(),
+          timestamp,
         };
         setMessages((prev) => [...prev, aiMessage]);
       } else {
         // Fallback for unauthenticated users
         await new Promise((resolve) => setTimeout(resolve, 1000));
         const aiMessage: Message = {
-          id: (Date.now() + 1).toString(),
+          id: `ai-${crypto.randomUUID()}`,
           role: "assistant",
           content: "Please sign in to get personalized assistance. I can help you with campus navigation, academic advice, mental health support, and more!",
-          timestamp: new Date(),
+          timestamp,
         };
         setMessages((prev) => [...prev, aiMessage]);
       }
     } catch (error) {
       console.error('Failed to send message:', error);
       const errorMessage: Message = {
-        id: (Date.now() + 1).toString(),
+        id: `error-${crypto.randomUUID()}`,
         role: "assistant",
         content: "I'm sorry, I'm having trouble responding right now. Please try again later.",
-        timestamp: new Date(),
+        timestamp,
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
@@ -288,7 +310,7 @@ export default function Chatbot() {
                       )}
                     >
                       <div className="prose prose-sm">
-                        {message.content.split("\n").map((line, i) => (
+                        {message.content ? message.content.split("\n").map((line, i) => (
                           <p key={i} className={cn(i > 0 && "mt-2")}>
                             {line.startsWith("**") ? (
                               <strong>{line.replace(/\*\*/g, "")}</strong>
@@ -298,7 +320,7 @@ export default function Chatbot() {
                               line
                             )}
                           </p>
-                        ))}
+                        )) : <p className="text-muted-foreground">Message content unavailable</p>}
                       </div>
                       <span className="text-xs text-muted-foreground mt-2 block">
                         {message.timestamp.toLocaleTimeString([], {

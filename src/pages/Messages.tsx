@@ -4,6 +4,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Button } from "@/components/ui/button";
 import { MENTORS } from "@/data/mockData";
 import { PageTransition } from "@/components/layout/PageTransition";
+import { useAuth } from "@/contexts/AuthContext";
 import { 
   Search, 
   Send, 
@@ -43,47 +44,29 @@ interface Message {
   read: boolean;
 }
 
-// Generate conversations from MENTORS data
+// Generate conversations from MENTORS data - only show if user has connections
 const generateConversations = (): Conversation[] => {
-  return MENTORS.map((mentor, index) => ({
-    id: mentor.id,
-    name: mentor.name,
-    avatar: mentor.photo,
-    lastMessage: index === 0 ? "See you tomorrow at 2pm!" : index === 1 ? "Thanks for the study tips!" : "How's the assignment going?",
-    timestamp: index === 0 ? "2 min ago" : index === 1 ? "1 hour ago" : "3 hours ago",
-    unread: index === 0 ? 2 : index === 2 ? 1 : 0,
-    online: mentor.status === "available",
-  }));
+  // For now, return empty array for new users
+  // In a real app, this would fetch actual conversations from the backend
+  return [];
 };
 
 const CONVERSATIONS = generateConversations();
 
 const MESSAGES: Message[] = [
-  { id: "1", content: "Hi! Thanks for accepting my connection request.", timestamp: "10:00 AM", sender: "me", read: true },
-  { id: "2", content: "Hey! Happy to connect. I saw you're interested in Biology - that's my major too!", timestamp: "10:02 AM", sender: "them", read: true },
-  { id: "3", content: "Yes! I'm struggling with Organic Chemistry though. Any tips?", timestamp: "10:05 AM", sender: "me", read: true },
-  { id: "4", content: "Definitely! I found making molecular models really helpful. Also, Khan Academy has great videos.", timestamp: "10:08 AM", sender: "them", read: true },
-  { id: "5", content: "That's super helpful! Should we schedule a study session?", timestamp: "10:10 AM", sender: "me", read: true },
-  { id: "6", content: "Great idea! How about tomorrow at 2pm in the library?", timestamp: "10:12 AM", sender: "them", read: true },
-  { id: "7", content: "See you tomorrow at 2pm!", timestamp: "10:15 AM", sender: "them", read: false }
+  // Empty for new users - messages would be loaded based on selected conversation
 ];
 
 const SHARED_GOALS = [
-  { title: "Complete Organic Chemistry Assignment", progress: 75 },
-  { title: "Prepare for Midterm Exam", progress: 40 }
+  // Empty for new users - goals would be loaded based on conversation
 ];
 
 const Messages = () => {
   const [searchParams] = useSearchParams();
   const mentorId = searchParams.get("mentor");
+  const { user } = useAuth();
   
-  const [activeConversation, setActiveConversation] = useState<Conversation>(() => {
-    if (mentorId) {
-      const found = CONVERSATIONS.find(c => c.id === mentorId);
-      if (found) return found;
-    }
-    return CONVERSATIONS[0];
-  });
+  const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
   const [message, setMessage] = useState("");
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
@@ -92,12 +75,16 @@ const Messages = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (mentorId) {
+    if (mentorId && CONVERSATIONS.length > 0) {
       const found = CONVERSATIONS.find(c => c.id === mentorId);
       if (found) {
         setActiveConversation(found);
         setMobileView("chat");
       }
+    } else if (!mentorId) {
+      // Reset to default state when no mentorId
+      setActiveConversation(null);
+      setMobileView("list");
     }
   }, [mentorId]);
 
@@ -165,43 +152,62 @@ const Messages = () => {
               
               {/* Conversations List */}
               <div className="flex-1 overflow-y-auto p-2">
-                {filteredConversations.map((conv) => (
-                  <button
-                    key={conv.id}
-                    onClick={() => handleSelectConversation(conv)}
-                    className={cn(
-                      "w-full p-3 mb-2 rounded-xl border-2 border-foreground transition-all text-left",
-                      activeConversation.id === conv.id
-                        ? "bg-primary shadow-brutal-sm"
-                        : "bg-background hover:bg-muted"
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="relative flex-shrink-0">
-                        <img 
-                          src={conv.avatar} 
-                          alt={conv.name}
-                          className="w-12 h-12 md:w-10 md:h-10 rounded-full border-2 border-foreground object-cover"
-                        />
-                        {conv.online && (
-                          <div className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-foreground rounded-full" />
+                {filteredConversations.length > 0 ? (
+                  filteredConversations.map((conv) => (
+                    <button
+                      key={conv.id}
+                      onClick={() => handleSelectConversation(conv)}
+                      className={cn(
+                        "w-full p-3 mb-2 rounded-xl border-2 border-foreground transition-all text-left",
+                        activeConversation.id === conv.id
+                          ? "bg-primary shadow-brutal-sm"
+                          : "bg-background hover:bg-muted"
+                      )}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="relative flex-shrink-0">
+                          <img 
+                            src={conv.avatar} 
+                            alt={conv.name}
+                            className="w-12 h-12 md:w-10 md:h-10 rounded-full border-2 border-foreground object-cover"
+                          />
+                          {conv.online && (
+                            <div className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-foreground rounded-full" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-sm truncate">{conv.name}</span>
+                            <span className="text-xs text-muted-foreground">{conv.timestamp}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground truncate">{conv.lastMessage}</p>
+                        </div>
+                        {conv.unread > 0 && (
+                          <span className="flex-shrink-0 w-5 h-5 bg-hot-pink text-background text-xs font-bold rounded-full border-2 border-foreground flex items-center justify-center">
+                            {conv.unread}
+                          </span>
                         )}
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-sm truncate">{conv.name}</span>
-                          <span className="text-xs text-muted-foreground">{conv.timestamp}</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground truncate">{conv.lastMessage}</p>
-                      </div>
-                      {conv.unread > 0 && (
-                        <span className="flex-shrink-0 w-5 h-5 bg-hot-pink text-background text-xs font-bold rounded-full border-2 border-foreground flex items-center justify-center">
-                          {conv.unread}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  ))
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-full text-center p-6">
+                    <MessageSquarePlus size={48} className="text-muted-foreground mb-4" />
+                    <h3 className="font-display font-bold text-lg mb-2">No conversations yet</h3>
+                    <p className="text-muted-foreground text-sm mb-4">
+                      {user?.role === "MENTOR" 
+                        ? "Connect with students who need your guidance!" 
+                        : "Start your mentoring journey today!"
+                      }
+                    </p>
+                    <Button variant="hero" asChild>
+                      <Link to="/matching">
+                        <Plus size={16} className="mr-2" />
+                        {user?.role === "MENTOR" ? "Find Mentees" : "Find Your Mentor"}
+                      </Link>
+                    </Button>
+                  </div>
+                )}
               </div>
               
               {/* New Message Button */}
@@ -231,15 +237,17 @@ const Messages = () => {
               mobileView === "list" && "hidden md:flex"
             )}
           >
-            {/* Chat Header */}
-            <div className="p-3 md:p-4 border-b-4 border-foreground bg-background flex items-center justify-between gap-2">
-              {/* Mobile back button */}
-              <button 
-                onClick={() => setMobileView("list")}
-                className="md:hidden p-2 border-2 border-foreground rounded-lg hover:bg-muted transition-colors"
-              >
-                <ArrowLeft size={18} />
-              </button>
+            {activeConversation ? (
+              <>
+                {/* Chat Header */}
+                <div className="p-3 md:p-4 border-b-4 border-foreground bg-background flex items-center justify-between gap-2">
+                  {/* Mobile back button */}
+                  <button 
+                    onClick={() => setMobileView("list")}
+                    className="md:hidden p-2 border-2 border-foreground rounded-lg hover:bg-muted transition-colors"
+                  >
+                    <ArrowLeft size={18} />
+                  </button>
               
               <Link to={`/mentor/${activeConversation.id}`} className="flex items-center gap-3 hover:opacity-80 flex-1 min-w-0">
                 <div className="relative flex-shrink-0">
@@ -355,6 +363,35 @@ const Messages = () => {
                 </Button>
               </div>
             </div>
+            </>
+            ) : (
+              /* Empty Chat State */
+              <div className="flex-1 flex items-center justify-center">
+                <div className="text-center p-6 max-w-md">
+                  <MessageSquarePlus size={64} className="text-muted-foreground mx-auto mb-4" />
+                  <h3 className="font-display font-bold text-xl mb-2">
+                    {user?.role === "MENTOR" ? "Connect with Students" : "Start Messaging"}
+                  </h3>
+                  <p className="text-muted-foreground mb-6">
+                    {user?.role === "MENTOR" 
+                      ? "Find students who need your guidance and help them grow."
+                      : "Connect with mentors and start meaningful conversations to accelerate your learning journey."
+                    }
+                  </p>
+                  <div className="space-y-3">
+                    <Button variant="hero" size="lg" asChild className="w-full">
+                      <Link to="/matching">
+                        <Plus size={18} className="mr-2" />
+                        {user?.role === "MENTOR" ? "Find Mentees" : "Find Your Mentor"}
+                      </Link>
+                    </Button>
+                    <p className="text-sm text-muted-foreground">
+                      Or select a conversation from the sidebar
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
           </main>
 
           {/* Toggle Right - Desktop only */}
@@ -373,7 +410,7 @@ const Messages = () => {
               rightSidebarOpen ? "w-72" : "w-0"
             )}
           >
-            {rightSidebarOpen && (
+            {rightSidebarOpen && activeConversation && (
               <div className="p-4 space-y-4">
                 {/* Profile Card */}
                 <div className="brutal-card text-center">

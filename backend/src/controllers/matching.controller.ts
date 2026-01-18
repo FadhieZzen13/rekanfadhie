@@ -54,15 +54,13 @@ export class MatchingController {
         throw new AppError('Authentication required', 401);
       }
 
-      if (req.user.role !== 'STUDENT') {
-        throw new AppError('Only students can get mentor recommendations', 403);
-      }
-
       const preferences = req.body;
+      const isMentor = req.user.role === 'MENTOR';
 
       const recommendations = await this.matchingService.getRecommendations(
         req.user.id,
-        preferences
+        preferences,
+        isMentor
       );
 
       res.status(200).json({

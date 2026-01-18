@@ -22,29 +22,38 @@ interface MatchingPreferences {
 }
 
 export class MatchingService {
-  async getRecommendations(studentId: string, preferences: MatchingPreferences) {
-    // First, try to get student's onboarding data from profile
-    const studentProfile = await prisma.profile.findFirst({
-      where: { userId: studentId },
+  async getRecommendations(userId: string, preferences: MatchingPreferences, isMentor: boolean = false) {
+    // First, try to get user's onboarding data from profile
+    const userProfile = await prisma.profile.findFirst({
+      where: { userId: userId },
     }) as any; // Type assertion for extended fields
 
     // Merge onboarding data with passed preferences
     const enhancedPreferences: MatchingPreferences = {
       ...preferences,
-      faculty: preferences.faculty || studentProfile?.faculty || undefined,
-      interests: preferences.interests || studentProfile?.interests || [],
-      challenges: preferences.challenges || studentProfile?.challenges || [],
-      personality: preferences.personality || studentProfile?.personality || undefined,
-      commStyle: preferences.commStyle || studentProfile?.commStyle || undefined,
-      availableDays: preferences.availableDays || studentProfile?.availableDays || [],
-      timeSlots: preferences.timeSlots || studentProfile?.timeSlots || [],
-      skills: preferences.skills || studentProfile?.interests || [],
+      faculty: preferences.faculty || userProfile?.faculty || undefined,
+      interests: preferences.interests || userProfile?.interests || [],
+      challenges: preferences.challenges || userProfile?.challenges || [],
+      personality: preferences.personality || userProfile?.personality || undefined,
+      commStyle: preferences.commStyle || userProfile?.commStyle || undefined,
+      availableDays: preferences.availableDays || userProfile?.availableDays || [],
+      timeSlots: preferences.timeSlots || userProfile?.timeSlots || [],
+      skills: preferences.skills || userProfile?.interests || [],
     };
 
     // Store preferences
-    await this.savePreferences(studentId, enhancedPreferences);
+    await this.savePreferences(userId, enhancedPreferences);
 
-    // Get all verified mentors
+    if (isMentor) {
+      // Mentor looking for mentees
+      return this.getMenteeRecommendations(userId, enhancedPreferences);
+    } else {
+      // Student looking for mentors
+      return this.getMentorRecommendations(userId, enhancedPreferences);
+    }
+  }
+
+  private async getMentorRecommendations(studentId: string, preferences: MatchingPreferences) {
     const mentors = await prisma.mentor.findMany({
       where: {
         isVerified: true,
@@ -62,7 +71,7 @@ export class MatchingService {
     // Calculate match scores with sentiment analysis
     const mentorsWithScores = await Promise.all(mentors.map(async (mentor) => {
       const mentorProfile = mentor.user.profile as any;
-      const score = await this.calculateMatchScore(mentor, mentorProfile, enhancedPreferences);
+      const score = await this.calculateMatchScore(mentor, mentorProfile, preferences);
       
       return {
         mentor: {
@@ -99,6 +108,63 @@ export class MatchingService {
       .slice(0, 10);
 
     logger.info(`Generated ${recommendations.length} recommendations for student ${studentId}`);
+
+    return recommendations;
+  }
+
+  private async getMenteeRecommendations(mentorId: string, preferences: MatchingPreferences) {
+    // Get all verified students who have completed onboarding
+    const students = await prisma.user.findMany({
+      where: {
+        role: 'STUDENT',
+        isVerified: true,
+        // profile: { isNot: null }, // Temporarily remove profile requirement
+      },
+      include: {
+        profile: true,
+      },
+    });
+
+    // Calculate match scores with sentiment analysis
+    const studentsWithScores = await Promise.all(students.map(async (student) => {
+      const studentProfile = student.profile as any;
+      const score = await this.calculateMenteeMatchScore(student, studentProfile, preferences);
+      
+      return {
+        mentor: {
+          id: student.id,
+          userId: student.id,
+          expertise: studentProfile?.interests || [], // Use interests as expertise for students
+          yearsExperience: 0, // Students don't have experience years
+          rating: 0, // Students don't have ratings
+          totalReviews: 0, // Students don't have reviews
+          languages: ['English'], // Default language
+          profile: {
+            fullName: studentProfile?.fullName,
+            bio: studentProfile?.bio,
+            avatarUrl: studentProfile?.avatarUrl,
+            location: studentProfile?.location,
+            faculty: studentProfile?.faculty,
+          },
+        },
+        matchScore: score.total,
+        matchFactors: {
+          skillsMatch: score.skillsMatch,
+          facultyMatch: score.facultyMatch,
+          interestsMatch: score.interestsMatch,
+          personalityMatch: score.personalityMatch,
+          languageMatch: score.languageMatch,
+          ratingScore: score.ratingScore,
+        },
+      };
+    }));
+
+    // Sort by match score and return top 10
+    const recommendations = studentsWithScores
+      .sort((a, b) => b.matchScore - a.matchScore)
+      .slice(0, 10);
+
+    logger.info(`Generated ${recommendations.length} recommendations for mentor ${mentorId}`);
 
     return recommendations;
   }
@@ -155,6 +221,75 @@ export class MatchingService {
 
     // Rating (10% weight)
     const ratingScore = mentor.rating / 5;
+    totalScore += ratingScore * 10;
+    weights += 10;
+
+    // Normalize to 0-100
+    const total = weights > 0 ? (totalScore / weights) * 100 : 0;
+
+    return {
+      total,
+      skillsMatch: skillsScore,
+      facultyMatch: facultyScore,
+      interestsMatch: interestsScore,
+      personalityMatch: personalityScore,
+      languageMatch: languageScore,
+      ratingScore,
+    };
+  }
+
+  private async calculateMenteeMatchScore(
+    student: any, 
+    studentProfile: any,
+    preferences: MatchingPreferences
+  ): Promise<{
+    total: number;
+    skillsMatch: number;
+    facultyMatch: number;
+    interestsMatch: number;
+    personalityMatch: number;
+    languageMatch: number;
+    ratingScore: number;
+  }> {
+    let totalScore = 0;
+    let weights = 0;
+
+    // Skills match (25% weight) - mentor's expertise vs student's interests
+    const skillsScore = this.calculateSkillsMatch(preferences.skills || [], studentProfile?.interests || []);
+    totalScore += skillsScore * 25;
+    weights += 25;
+
+    // Interests match (20% weight) - mentor's expertise vs student's interests
+    const interestsScore = this.calculateSkillsMatch(preferences.skills || [], studentProfile?.interests || []);
+    totalScore += interestsScore * 20;
+    weights += 20;
+
+    // Faculty match (15% weight)
+    const facultyScore = this.calculateFacultyMatch(studentProfile?.faculty, preferences.faculty);
+    totalScore += facultyScore * 15;
+    weights += 15;
+
+    // Personality compatibility using sentiment analysis (25% weight)
+    let personalityScore = 0.5; // Default neutral
+    if (preferences.personality || preferences.challenges?.length) {
+      personalityScore = await this.analyzePersonalityMatch(
+        preferences.personality,
+        preferences.challenges || [],
+        preferences.commStyle,
+        studentProfile?.bio || '',
+        preferences.skills || [] // Use mentor's expertise as skills
+      );
+    }
+    totalScore += personalityScore * 25;
+    weights += 25;
+
+    // Language match (5% weight) - assume English for now
+    const languageScore = 1.0; // Full match for English
+    totalScore += languageScore * 5;
+    weights += 5;
+
+    // Rating (10% weight) - students don't have ratings, so use 0.8 as default
+    const ratingScore = 0.8;
     totalScore += ratingScore * 10;
     weights += 10;
 

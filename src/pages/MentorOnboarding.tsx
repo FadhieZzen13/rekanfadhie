@@ -6,6 +6,8 @@ import { ArrowLeft, ArrowRight, Check, Loader2, Upload, GraduationCap } from "lu
 import { constantsService } from "@/services/constants.service";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { userService } from "@/services/user.service";
+import { useAuth } from "@/contexts/AuthContext";
 
 const STEPS = [
   { id: 1, title: "Basic Info", description: "Tell us about yourself" },
@@ -36,6 +38,7 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const TIMES = ["Morning", "Afternoon", "Evening"];
 
 export default function MentorOnboarding() {
+  const { user } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [faculties, setFaculties] = useState<string[]>([]);
@@ -109,14 +112,52 @@ export default function MentorOnboarding() {
   };
 
   const handleSubmit = async () => {
+    // Validate final step
+    if (!formData.guidelinesRead || !formData.codeOfConduct) {
+      toast({
+        title: "Agreement Required",
+        description: "Please read and agree to the guidelines and code of conduct.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsSubmitting(true);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    setIsSubmitting(false);
-    toast({
-      title: "Application Submitted!",
-      description: "We'll review and get back to you within 3 business days.",
-    });
-    navigate("/mentor-success");
+    try {
+      // Save mentor onboarding data to backend
+      await userService.updateProfile({
+        fullName: formData.fullName,
+        studentId: formData.studentId,
+        faculty: formData.faculty,
+        year: formData.year,
+        program: formData.program,
+        phoneNumber: formData.phone,
+        expertise: formData.expertise,
+        mentoringApproach: formData.mentoringApproach,
+        availability: formData.availability,
+        meetingLocations: formData.meetingLocations,
+        commitment: formData.commitment,
+        menteeCapacity: formData.menteeCapacity,
+        whyMentor: formData.whyMentor,
+        challengeOvercome: formData.challengeOvercome,
+        goodMentor: formData.goodMentor,
+        motto: formData.motto,
+      });
+
+      toast({
+        title: "Profile Created!",
+        description: "Finding mentees who need your guidance...",
+      });
+      navigate("/matching");
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.response?.data?.message || "Failed to save profile. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const renderProgressBar = () => (

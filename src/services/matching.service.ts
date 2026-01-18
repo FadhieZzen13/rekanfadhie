@@ -16,7 +16,7 @@ export interface MatchingPreferences {
 }
 
 export const matchingService = {
-  async getRecommendations(preferences: MatchingPreferences) {
+  async getRecommendations(preferences: MatchingPreferences, isMentor: boolean = false) {
     const response = await apiClient.post('/matching/recommend', preferences);
     return response.data.data;
   },

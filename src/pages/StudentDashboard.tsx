@@ -42,7 +42,7 @@ export default function StudentDashboard() {
         setUserProfile(profile);
         
         // Check if onboarding is completed
-        if (profile?.profile && !profile.profile.onboardingCompleted) {
+        if (!profile?.profile || !profile.profile.onboardingCompleted) {
           navigate('/onboarding');
           return;
         }
@@ -416,7 +416,7 @@ export default function StudentDashboard() {
                 </p>
               )}
               <Button variant="hero" className="w-full mt-4" asChild>
-                <Link to="/chatbot">
+                <Link to="/chat">
                   <MessageCircle size={18} />
                   Chat with AI Assistant
                 </Link>

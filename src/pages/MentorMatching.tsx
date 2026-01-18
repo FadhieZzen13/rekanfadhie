@@ -27,6 +27,7 @@ export default function MentorMatching() {
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
   const isVerified = isAuthenticated && user?.isVerified;
+  const isMentor = user?.role === "MENTOR";
   const [isLoading, setIsLoading] = useState(true);
   const [progress, setProgress] = useState(0);
   const [sortBy, setSortBy] = useState("match");
@@ -96,7 +97,7 @@ export default function MentorMatching() {
           console.log('Could not load profile preferences, using defaults');
         }
 
-        const data = await matchingService.getRecommendations(preferences);
+        const data = await matchingService.getRecommendations(preferences, isMentor);
 
         setRecommendations(data || []);
         clearInterval(timer);
@@ -186,7 +187,7 @@ export default function MentorMatching() {
                   {sortedMentors.length} Great Match{sortedMentors.length !== 1 ? 'es' : ''} Found!
                 </span>
               </div>
-              <h1 className="text-display-1 font-display mb-4">Your Mentor Matches</h1>
+              <h1 className="text-display-1 font-display mb-4">Your Mentee Matches</h1>
               <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
                 Based on your interests, challenges, and preferences, we've found mentors who are 
                 the perfect fit for your journey at UPM.

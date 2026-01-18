@@ -12,7 +12,7 @@ export const generateAccessToken = (payload: TokenPayload): string => {
   }
 
   return jwt.sign(payload, process.env.JWT_SECRET as string, {
-    expiresIn: (process.env.JWT_EXPIRES_IN || '15m') as string | number,
+    expiresIn: process.env.JWT_EXPIRES_IN || '15m',
   });
 };
 
@@ -22,7 +22,7 @@ export const generateRefreshToken = (payload: TokenPayload): string => {
   }
 
   return jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET as string, {
-    expiresIn: (process.env.REFRESH_TOKEN_EXPIRES_IN || '7d') as string | number,
+    expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d',
   });
 };
 

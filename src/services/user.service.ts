@@ -11,6 +11,7 @@ export interface UpdateProfileData {
   studentId?: string;
   faculty?: string;
   year?: string;
+  program?: string;
   interests?: string[];
   aboutYou?: string;
   challenges?: string[];
@@ -19,6 +20,17 @@ export interface UpdateProfileData {
   availableDays?: string[];
   timeSlots?: string[];
   commStyle?: string[];
+  // Mentor-specific fields
+  expertise?: string[];
+  mentoringApproach?: string;
+  availability?: Record<string, string[]>;
+  meetingLocations?: string[];
+  commitment?: string;
+  menteeCapacity?: string;
+  whyMentor?: string;
+  challengeOvercome?: string;
+  goodMentor?: string;
+  motto?: string;
 }
 
 export const userService = {

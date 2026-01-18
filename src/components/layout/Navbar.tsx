@@ -37,7 +37,7 @@ export function Navbar() {
   // Dynamic nav links based on auth status
   const navLinks = [
     { name: "Home", href: "/", show: !isAuthenticated }, // Only show for guests
-    { name: "Find Mentor", href: "/matching", show: true }, // Always visible
+    { name: user?.role === "MENTOR" ? "Find Mentees" : "Find Mentor", href: "/matching", show: true }, // Role-aware text
     { name: "Dashboard", href: user?.role === "MENTOR" ? "/mentor-dashboard" : "/dashboard", show: isAuthenticated },
     { name: "Messages", href: "/messages", show: isAuthenticated },
     { name: "AI Chat", href: "/chat", show: isAuthenticated },
@@ -79,7 +79,13 @@ export function Navbar() {
             window.location.href = "/dashboard";
           }
         } else if (currentUser?.role === "MENTOR") {
-          window.location.href = "/mentor-dashboard";
+          // Check if onboarding is completed for mentors too
+          const onboardingCompleted = currentUser?.profile?.onboardingCompleted;
+          if (!onboardingCompleted) {
+            window.location.href = "/mentor-onboarding";
+          } else {
+            window.location.href = "/mentor-dashboard";
+          }
         } else {
           window.location.href = "/";
         }
@@ -154,13 +160,11 @@ export function Navbar() {
       });
       
       // Redirect to onboarding after successful registration
-      setTimeout(() => {
-        if (registeredRole === "STUDENT") {
-          window.location.href = "/onboarding";
-        } else if (registeredRole === "MENTOR") {
-          window.location.href = "/mentor-onboarding";
-        }
-      }, 100);
+      if (registeredRole === "STUDENT") {
+        navigate("/onboarding");
+      } else if (registeredRole === "MENTOR") {
+        navigate("/mentor-onboarding");
+      }
     } catch (error: any) {
       toast({
         title: "Registration failed",
